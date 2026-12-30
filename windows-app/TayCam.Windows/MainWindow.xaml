@@ -1,0 +1,217 @@
+<Window x:Class="TayCam.Windows.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TayCam v0.1.0"
+        Width="1320" Height="820" MinWidth="980" MinHeight="620">
+    <Grid Margin="10">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Avisos -->
+        <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
+            <Border Background="{StaticResource ErrorBrush}" Padding="10,6" Margin="0,0,0,6"
+                    Visibility="{Binding ErrorVisible, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Fechar" Command="{Binding DismissErrorCommand}" />
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Background="{StaticResource WarningBrush}" Padding="10,6" Margin="0,0,0,6"
+                    Visibility="{Binding FfmpegWarningVisible, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding FfmpegWarning}" TextWrapping="Wrap" />
+            </Border>
+            <Border Background="{StaticResource WarningBrush}" Padding="10,6" Margin="0,0,0,6"
+                    Visibility="{Binding AppleBannerVisible, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Verificar novamente"
+                            Command="{Binding CheckAppleServiceCommand}" />
+                    <TextBlock Text="{Binding AppleServiceMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <Border Background="{StaticResource WarningBrush}" Padding="10,6" Margin="0,0,0,6"
+                    Visibility="{Binding CongestionVisible, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Reduzir bitrate 25%"
+                            Command="{Binding ReduceBitrateCommand}" />
+                    <TextBlock TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="Congestionamento detectado (frames descartados). Aproxime-se do roteador 5 GHz, use o cabo USB ou reduza o bitrate." />
+                </DockPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Painel lateral -->
+        <ScrollViewer Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,10,0">
+            <StackPanel>
+                <GroupBox Header="Conexão">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="Wi-Fi" IsChecked="{Binding IsWifiTransport}" />
+                            <RadioButton Content="USB (cabo)" IsChecked="{Binding IsUsbTransport}" />
+                        </StackPanel>
+
+                        <Label Content="iPhones encontrados (mDNS)" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Procurar" Command="{Binding DiscoverCommand}" />
+                            <ComboBox ItemsSource="{Binding DiscoveredDevices}"
+                                      SelectedItem="{Binding SelectedDiscovered}" />
+                        </DockPanel>
+                        <Label Content="IP do iPhone" />
+                        <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" />
+                        <Label Content="Aparelho USB" />
+                        <ComboBox ItemsSource="{Binding UsbDevices}" SelectedItem="{Binding SelectedUsbDevice}" />
+                        <TextBlock Text="{Binding AppleServiceMessage}" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+
+                        <Label Content="Código de pareamento (6 dígitos da tela do iPhone)" />
+                        <TextBox Text="{Binding PairingCode, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" />
+                        <Label Content="Ou cole o conteúdo do QR Code" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Aplicar" Command="{Binding ApplyQrCommand}" />
+                            <TextBox Text="{Binding QrText, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Conectar" Command="{Binding ConnectCommand}" />
+                            <Button Content="Desconectar" Command="{Binding DisconnectCommand}" />
+                            <Button Content="Reconectar" Command="{Binding ReconnectCommand}" />
+                        </StackPanel>
+                        <CheckBox Content="Reconectar automaticamente" IsChecked="{Binding AutoReconnect}" />
+                        <CheckBox Content="Iniciar minimizado na bandeja" IsChecked="{Binding StartMinimized}" />
+                        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Perfis favoritos">
+                    <StackPanel>
+                        <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="Aplicar perfil" Command="{Binding ApplyProfileCommand}" />
+                            <Button Content="Excluir" Command="{Binding DeleteProfileCommand}" />
+                        </StackPanel>
+                        <Label Content="Salvar ajustes atuais como perfil" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Salvar" Command="{Binding SaveProfileCommand}" />
+                            <TextBox Text="{Binding NewProfileName, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Câmera (sincronizado com o iPhone)">
+                    <StackPanel>
+                        <Label Content="Lente" />
+                        <ComboBox ItemsSource="{Binding Lenses}" SelectedItem="{Binding SelectedLens}" />
+                        <Label Content="Resolução (formatos reais do iPhone)" />
+                        <ComboBox ItemsSource="{Binding Resolutions}" SelectedItem="{Binding SelectedResolution}" />
+                        <Label Content="FPS" />
+                        <ComboBox ItemsSource="{Binding FpsOptions}" SelectedItem="{Binding SelectedFps}" />
+                        <Label Content="Codec" />
+                        <ComboBox ItemsSource="{Binding CodecOptions}" SelectedItem="{Binding SelectedCodec}" />
+
+                        <Label Content="{Binding BitrateMbps, StringFormat='Bitrate: {0:0} Mbps'}" />
+                        <Slider Minimum="4" Maximum="40" Value="{Binding BitrateMbps}" />
+                        <Label Content="{Binding Zoom, StringFormat='Zoom: {0:0.0}×'}" />
+                        <Slider Minimum="{Binding ZoomMin}" Maximum="{Binding ZoomMax}" Value="{Binding Zoom}" />
+
+                        <Label Content="Foco" />
+                        <ComboBox ItemsSource="{Binding FocusModeOptions}" SelectedItem="{Binding FocusMode}" />
+                        <Label Content="Posição do foco manual" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding LensPosition}" />
+
+                        <Label Content="Exposição" />
+                        <ComboBox ItemsSource="{Binding ExposureModeOptions}" SelectedItem="{Binding ExposureMode}" />
+                        <Label Content="{Binding Iso, StringFormat='ISO: {0:0}'}" />
+                        <Slider Minimum="{Binding IsoMin}" Maximum="{Binding IsoMax}" Value="{Binding Iso}" />
+                        <Label Content="{Binding ShutterLabel, StringFormat='Obturador: {0}'}" />
+                        <Slider Minimum="{Binding ShutterMin}" Maximum="{Binding ShutterMax}" Value="{Binding ShutterSeconds}" />
+
+                        <Label Content="Balanço de branco" />
+                        <ComboBox ItemsSource="{Binding WhiteBalanceModeOptions}" SelectedItem="{Binding WhiteBalanceMode}" />
+                        <Label Content="{Binding WhiteBalanceTemperature, StringFormat='Temperatura: {0:0} K'}" />
+                        <Slider Minimum="2500" Maximum="8000" Value="{Binding WhiteBalanceTemperature}" />
+                        <Label Content="{Binding WhiteBalanceTint, StringFormat='Tint: {0:0}'}" />
+                        <Slider Minimum="-150" Maximum="150" Value="{Binding WhiteBalanceTint}" />
+
+                        <Label Content="Estabilização" />
+                        <ComboBox ItemsSource="{Binding StabilizationOptions}" SelectedItem="{Binding Stabilization}" />
+                        <CheckBox Content="Lanterna (torch)" IsChecked="{Binding TorchEnabled}" />
+                        <Label Content="Intensidade da lanterna" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding TorchLevel}" />
+
+                        <Label Content="Rotação" />
+                        <ComboBox ItemsSource="{Binding RotationOptions}" SelectedItem="{Binding RotationDegrees}" />
+                        <CheckBox Content="Espelhar imagem" IsChecked="{Binding Mirrored}" />
+                        <CheckBox Content="HDR (força HEVC; apps de chamada recebem SDR)" IsChecked="{Binding HdrEnabled}" />
+                        <CheckBox Content="Microfone do iPhone" IsChecked="{Binding MicrophoneEnabled}" />
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Áudio local">
+                    <StackPanel>
+                        <Label Content="Volume" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding AudioVolume}" />
+                        <CheckBox Content="Mudo" IsChecked="{Binding AudioMuted}" />
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Saída — câmera virtual e zero-admin">
+                    <StackPanel>
+                        <TextBlock Text="{Binding VirtualCameraStatus}" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" />
+                        <CheckBox Content="Publicar vídeo na câmera virtual &quot;TayCam&quot;"
+                                  IsChecked="{Binding VirtualCameraEnabled}" />
+                        <WrapPanel>
+                            <Button Content="Registrar Câmera Virtual"
+                                    Command="{Binding RegisterVirtualCameraCommand}" />
+                            <Button Content="Desregistrar e Limpar Tudo"
+                                    Command="{Binding UnregisterVirtualCameraCommand}" />
+                            <Button Content="Verificar novamente"
+                                    Command="{Binding RefreshVirtualCameraCommand}" />
+                        </WrapPanel>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,4,0,0"
+                                   Text="Registrar pede confirmação de administrador (UAC) uma vez; depois a câmera TayCam aparece no Discord, Zoom, Meet, Chrome, Edge, Teams e OBS. Sem conectar o iPhone, esses apps mostram o quadro de espera." />
+                        <Button Content="Modo Zero-Admin (janela limpa p/ OBS/Discord)"
+                                Command="{Binding OpenCleanCaptureCommand}"
+                                HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,4,0,0"
+                                   Text="Zero-admin não registra nada no Windows: capture esta janela limpa (sem bordas) no OBS ou compartilhe a janela no Discord. Arrastar move; duplo clique ou Esc fecha." />
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Preview -->
+        <Border Grid.Row="1" Grid.Column="1" Background="Black" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1">
+            <Grid>
+                <Image Source="{Binding PreviewImage}" Stretch="Uniform" />
+                <TextBlock Text="Sem vídeo — conecte ao iPhone para ver o preview."
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="{StaticResource MutedBrush}" />
+            </Grid>
+        </Border>
+
+        <!-- Telemetria -->
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}"
+                Padding="10,6" Margin="0,10,0,0">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding ConnectionStatus}" FontWeight="Bold" Margin="0,0,18,0" />
+                <TextBlock Text="{Binding TelemetryResolution, StringFormat='Resolução: {0}'}" Margin="0,0,18,0" />
+                <TextBlock Text="{Binding TelemetryFps, StringFormat='Recebido: {0}'}" Margin="0,0,18,0" />
+                <TextBlock Text="{Binding TelemetryBitrate, StringFormat='Bitrate: {0}'}" Margin="0,0,18,0" />
+                <TextBlock Text="{Binding TelemetryLatency, StringFormat='Latência estimada: {0}'}" Margin="0,0,18,0" />
+                <TextBlock Text="{Binding TelemetryDropped, StringFormat='Descartados: {0}'}" Margin="0,0,18,0" />
+                <TextBlock Text="{Binding DecoderPath, StringFormat='Decoder: {0}'}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

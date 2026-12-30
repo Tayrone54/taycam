@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Xcode / iOS (o .xcodeproj é gerado pelo XcodeGen a partir de project.yml)
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+.build/
+*.ipa
+Payload/
+
+# Windows / .NET
+bin/
+obj/
+*.user
+# Build portátil (build-portable.ps1): staging de nativos, cache do FFmpeg,
+# build da DLL DirectShow e o .exe gerado não vão para o repositório.
+windows-app/build/
+dist/
+build-logs/
+*.exe
+*.dll
+
+# Editores
+.vscode/
+.idea/

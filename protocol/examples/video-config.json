@@ -1,0 +1,15 @@
+{
+  "codec": "h264",
+  "width": 3840,
+  "height": 2160,
+  "fps": 30,
+  "bitrateBps": 20000000,
+  "rotationDegrees": 0,
+  "mirrored": false,
+  "hdrEnabled": false,
+  "formatId": "com.apple.avfoundation.avcapturedevice.built-in_video:0|3840x2160|60|420f|0|12",
+  "parameterSets": [
+    "Z2QAKKzZQFAFuwFqAgAAAwABAAADAMADAQcYWI=",
+    "aO48sA=="
+  ]
+}

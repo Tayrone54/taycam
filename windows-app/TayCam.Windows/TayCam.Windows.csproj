@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms só pelo NotifyIcon da bandeja do sistema. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>TayCam.Windows</RootNamespace>
+    <AssemblyName>TayCam</AssemblyName>
+    <Version>0.1.0</Version>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Permite compilar (não rodar) em Linux/macOS: dotnet build -p:EnableWindowsTargeting=true -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- .exe portátil único; quem publica é o build-portable.ps1 (Etapa 4). -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Pasta de staging dos nativos montada pelo build-portable.ps1
+         (FFmpeg 7.1 LGPL shared + TayCamVirtualCamera.dll + manifesto de
+         hashes). Sem a pasta, é build de desenvolvimento: compila igual,
+         sem embutir nativos, e a UI explica que o portátil embute. -->
+    <TayCamNativeStagingDir Condition="'$(TayCamNativeStagingDir)' == ''">$(MSBuildProjectDirectory)\..\build\native-staging\</TayCamNativeStagingDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TayCam.Core\TayCam.Core.csproj" />
+    <!-- Bindings do FFmpeg 7.1; as DLLs nativas vêm embutidas no build
+         portátil (extraídas na primeira execução) ou são localizadas em
+         runtime (pasta do .exe, %LOCALAPPDATA%\TayCam\ffmpeg ou
+         TAYCAM_FFMPEG_DIR) no build de desenvolvimento. -->
+    <PackageReference Include="FFmpeg.AutoGen" Version="7.1.1" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+  </ItemGroup>
+  <!-- Nativos embutidos (só quando o staging do build-portable.ps1 existe).
+       LogicalName determinístico: é o nome que EmbeddedNatives procura. -->
+  <ItemGroup Condition="Exists('$(TayCamNativeStagingDir)TayCamVirtualCamera.dll')">
+    <EmbeddedResource Include="$(TayCamNativeStagingDir)TayCamVirtualCamera.dll"
+                      LogicalName="TayCam.Native.TayCamVirtualCamera.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(TayCamNativeStagingDir)manifest.json')">
+    <EmbeddedResource Include="$(TayCamNativeStagingDir)manifest.json"
+                      LogicalName="TayCam.Native.manifest.json" />
+    <EmbeddedResource Include="$(TayCamNativeStagingDir)ffmpeg\*.dll"
+                      LogicalName="TayCam.Native.ffmpeg.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(TayCamNativeStagingDir)ffmpeg-license.txt')">
+    <EmbeddedResource Include="$(TayCamNativeStagingDir)ffmpeg-license.txt"
+                      LogicalName="TayCam.Native.ffmpeg-license.txt" />
+  </ItemGroup>
+</Project>

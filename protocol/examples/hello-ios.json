@@ -1,0 +1,85 @@
+{
+  "protocolVersion": 1,
+  "appVersion": "0.1.0",
+  "device": {
+    "name": "iPhone de Tayrone",
+    "model": "iPhone",
+    "systemVersion": "17.4"
+  },
+  "capabilities": {
+    "lenses": [
+      {
+        "id": "com.apple.avfoundation.avcapturedevice.built-in_video:0",
+        "name": "Câmera Traseira",
+        "position": "back",
+        "kind": "wide",
+        "hasTorch": true,
+        "minZoom": 1.0,
+        "maxZoom": 10.0,
+        "minISO": 25,
+        "maxISO": 3200,
+        "minExposureSeconds": 3e-05,
+        "maxExposureSeconds": 1.0,
+        "supportsFocusLock": true,
+        "supportsManualFocus": true,
+        "supportsWhiteBalanceLock": true,
+        "supportsManualWhiteBalance": true,
+        "stabilizationModes": [
+          "off",
+          "standard",
+          "cinematic"
+        ],
+        "formats": [
+          {
+            "id": "com.apple.avfoundation.avcapturedevice.built-in_video:0|1920x1080|60|420f|0|4",
+            "width": 1920,
+            "height": 1080,
+            "minFps": 1,
+            "maxFps": 60,
+            "hdrSupported": false,
+            "fieldOfView": 78.0,
+            "pixelFormat": "420f"
+          },
+          {
+            "id": "com.apple.avfoundation.avcapturedevice.built-in_video:0|3840x2160|60|420f|0|12",
+            "width": 3840,
+            "height": 2160,
+            "minFps": 1,
+            "maxFps": 60,
+            "hdrSupported": true,
+            "fieldOfView": 78.0,
+            "pixelFormat": "420f"
+          }
+        ]
+      }
+    ]
+  },
+  "state": {
+    "revision": 42,
+    "streaming": true,
+    "lensId": "com.apple.avfoundation.avcapturedevice.built-in_video:0",
+    "formatId": "com.apple.avfoundation.avcapturedevice.built-in_video:0|3840x2160|60|420f|0|12",
+    "width": 3840,
+    "height": 2160,
+    "fps": 30,
+    "codec": "h264",
+    "bitrateBps": 20000000,
+    "zoom": 1.0,
+    "focusMode": "auto",
+    "lensPosition": 0.5,
+    "exposureMode": "auto",
+    "iso": 100,
+    "shutterSeconds": 0.008333,
+    "whiteBalanceMode": "auto",
+    "whiteBalanceTemperature": 5200,
+    "whiteBalanceTint": 0,
+    "stabilization": "standard",
+    "torchEnabled": false,
+    "torchLevel": 0.5,
+    "rotationDegrees": 0,
+    "mirrored": false,
+    "hdrEnabled": false,
+    "microphoneEnabled": false,
+    "droppedFrames": 0
+  }
+}

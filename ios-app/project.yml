@@ -1,0 +1,45 @@
+name: TayCam
+options:
+  bundleIdPrefix: com.tayrone
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  TayCam:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: TayCam
+        excludes:
+          - Info.plist
+    # O Info.plist é um arquivo próprio e completo do repositório.
+    # Só referenciamos o caminho aqui (sem "properties"), para o XcodeGen
+    # não gerar/sobrescrever nem duplicar chaves do arquivo entregue.
+    info:
+      path: TayCam/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tayrone.taycam
+        PRODUCT_NAME: TayCam
+        INFOPLIST_FILE: TayCam/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    scheme:
+      gatherCoverageData: false
+      testTargets: []

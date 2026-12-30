@@ -1,0 +1,137 @@
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject private var viewModel: AppViewModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    preview
+                    statusBar
+                    ControlsView()
+                }
+                .navigationTitle("TayCam")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            viewModel.blackScreenEnabled = true
+                        } label: {
+                            Label("Tela Preta", systemImage: "moon.fill")
+                        }
+                    }
+                }
+            }
+            if viewModel.blackScreenEnabled {
+                blackScreen
+            }
+        }
+        .onAppear { viewModel.start() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { viewModel.start() }
+        }
+        .alert("TayCam", isPresented: Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } })) {
+            Button("OK", role: .cancel) { viewModel.errorMessage = nil }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    private var preview: some View {
+        ZStack(alignment: .bottomLeading) {
+            CameraPreviewView(session: viewModel.camera.session,
+                              rotationDegrees: viewModel.state.rotationDegrees,
+                              mirrored: viewModel.state.mirrored)
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .background(Color.black)
+            Text("\(viewModel.state.width)×\(viewModel.state.height) · "
+                 + "\(Int(viewModel.state.fps)) fps · \(viewModel.state.codec.rawValue.uppercased())")
+                .font(.caption.monospacedDigit())
+                .padding(6)
+                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(.white)
+                .padding(8)
+        }
+    }
+
+    private var statusBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(viewModel.isClientConnected ? Color.green : Color.orange)
+                    .frame(width: 10, height: 10)
+                Text(viewModel.connectionStatus)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if let transport = viewModel.transport {
+                    Text(transport == "usb" ? "USB" : "Wi-Fi")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.25), in: Capsule())
+                }
+            }
+            HStack(spacing: 14) {
+                metric("FPS real", String(format: "%.0f", viewModel.measuredFps))
+                metric("Bitrate", String(format: "%.1f Mbps", viewModel.measuredBitrateMbps))
+                metric("Descartados", "\(viewModel.droppedFrames)")
+                metric("Bateria", viewModel.batteryLevel >= 0
+                       ? "\(Int(viewModel.batteryLevel * 100))%" : "—")
+                metric("Térmica", viewModel.thermalDescription)
+            }
+            pairingRow
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground))
+    }
+
+    private var pairingRow: some View {
+        HStack(spacing: 12) {
+            if let qr = DeviceUtilities.qrCodeImage(for: viewModel.pairingURI, size: 240) {
+                Image(uiImage: qr)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 72, height: 72)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("IP: \(viewModel.localIPAddress ?? "sem Wi-Fi"):\(TayCamConstants.tcpPort)")
+                    .font(.subheadline.monospacedDigit())
+                Text("Código: \(viewModel.pairingCode)")
+                    .font(.title3.weight(.bold).monospacedDigit())
+                Text("No Windows, escaneie o QR ou digite IP + código. "
+                     + "Via USB o IP não é necessário.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Novo código") { viewModel.regeneratePairingCode() }
+                .buttonStyle(.bordered)
+        }
+    }
+
+    private func metric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.caption.weight(.semibold).monospacedDigit())
+        }
+    }
+
+    /// Tela Preta / OLED Saver: apaga a tela (overlay preto) mantendo a
+    /// câmera e a transmissão ativas. Toque para sair.
+    private var blackScreen: some View {
+        Color.black
+            .ignoresSafeArea()
+            .overlay(alignment: .bottom) {
+                Text("Tela Preta ativa — toque para voltar")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.35))
+                    .padding(.bottom, 24)
+            }
+            .onTapGesture { viewModel.blackScreenEnabled = false }
+    }
+}

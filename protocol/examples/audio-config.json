@@ -1,0 +1,6 @@
+{
+  "encoding": "pcm_s16le",
+  "sampleRate": 48000,
+  "channels": 1,
+  "bitsPerSample": 16
+}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <!-- Testes de protocolo sem WPF: rodam em Windows, Linux e macOS.
+         Uso: dotnet run no projeto windows-app/TayCam.Tests -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TayCam.Core\TayCam.Core.csproj" />
+  </ItemGroup>
+</Project>

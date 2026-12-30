@@ -1,0 +1,275 @@
+import CoreMedia
+import Foundation
+import VideoToolbox
+
+struct EncodedFrame {
+    var annexBData: Data
+    var parameterSets: [Data]
+    var isKeyframe: Bool
+    var ptsMicroseconds: Int64
+}
+
+/// Codificação de hardware via VTCompressionSession: tempo real, sem
+/// B-frames (AllowFrameReordering = false), saída Annex B.
+final class VideoEncoder {
+    struct Configuration: Equatable {
+        var codec: VideoCodec
+        var width: Int
+        var height: Int
+        var fps: Double
+        var bitrateBps: Int
+        var hdrEnabled: Bool
+    }
+
+    private(set) var configuration: Configuration?
+    private var session: VTCompressionSession?
+    private let lock = NSLock()
+    private var forceKeyframe = true
+    private var lastParameterSets: [Data] = []
+
+    var onEncodedFrame: ((EncodedFrame) -> Void)?
+    var onError: ((String) -> Void)?
+
+    deinit { stop() }
+
+    /// (Re)cria a sessão se a configuração mudou. Retorna false se o codec
+    /// pedido não estiver disponível neste aparelho.
+    @discardableResult
+    func configure(_ config: Configuration) -> Bool {
+        if configuration == config, session != nil { return true }
+        stop()
+        let codecType: CMVideoCodecType = config.codec == .hevc
+            ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264
+        var created: VTCompressionSession?
+        // O callback recebe o próprio encoder via refcon sem retenção; a
+        // sessão é invalidada em stop()/deinit antes de o objeto morrer,
+        // e VTCompressionSessionInvalidate garante que não há callbacks
+        // depois disso.
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        let status = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            width: Int32(config.width),
+            height: Int32(config.height),
+            codecType: codecType,
+            encoderSpecification: nil,
+            imageBufferAttributes: nil,
+            compressedDataAllocator: nil,
+            outputCallback: VideoEncoder.compressionCallback,
+            refcon: refcon,
+            compressionSessionOut: &created)
+        guard status == noErr, let created else {
+            onError?("Codec \(config.codec.rawValue) indisponível neste aparelho (erro \(status)).")
+            return false
+        }
+        session = created
+        configuration = config
+        applyProperties(config, to: created)
+        VTCompressionSessionPrepareToEncodeFrames(created)
+        lock.lock(); forceKeyframe = true; lock.unlock()
+        return true
+    }
+
+    private func applyProperties(_ config: Configuration, to session: VTCompressionSession) {
+        func set(_ key: CFString, _ value: CFTypeRef) {
+            VTSessionSetProperty(session, key: key, value: value)
+        }
+        set(kVTCompressionPropertyKey_RealTime, kCFBooleanTrue)
+        set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
+        set(kVTCompressionPropertyKey_AverageBitRate, NSNumber(value: config.bitrateBps))
+        set(kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: config.fps))
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 2.0))
+        switch (config.codec, config.hdrEnabled) {
+        case (.h264, _):
+            set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel)
+            set(kVTCompressionPropertyKey_ColorPrimaries,
+                kCMFormatDescriptionColorPrimaries_ITU_R_709_2)
+            set(kVTCompressionPropertyKey_TransferFunction,
+                kCMFormatDescriptionTransferFunction_ITU_R_709_2)
+            set(kVTCompressionPropertyKey_YCbCrMatrix,
+                kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2)
+        case (.hevc, true):
+            // HDR best-effort: Main10 + BT.2020/PQ. Se o aparelho recusar,
+            // quem chama volta para SDR e o STATE reflete o valor real.
+            set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_HEVC_Main10_AutoLevel)
+            set(kVTCompressionPropertyKey_ColorPrimaries,
+                kCMFormatDescriptionColorPrimaries_ITU_R_2020)
+            set(kVTCompressionPropertyKey_TransferFunction,
+                kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ)
+            set(kVTCompressionPropertyKey_YCbCrMatrix,
+                kCMFormatDescriptionYCbCrMatrix_ITU_R_2020)
+        case (.hevc, false):
+            set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_HEVC_Main_AutoLevel)
+            set(kVTCompressionPropertyKey_ColorPrimaries,
+                kCMFormatDescriptionColorPrimaries_ITU_R_709_2)
+            set(kVTCompressionPropertyKey_TransferFunction,
+                kCMFormatDescriptionTransferFunction_ITU_R_709_2)
+            set(kVTCompressionPropertyKey_YCbCrMatrix,
+                kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2)
+        }
+    }
+
+    func requestKeyframe() {
+        lock.lock(); forceKeyframe = true; lock.unlock()
+    }
+
+    func encode(sampleBuffer: CMSampleBuffer) {
+        guard let session,
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let duration = CMSampleBufferGetDuration(sampleBuffer)
+        lock.lock()
+        let force = forceKeyframe
+        forceKeyframe = false
+        lock.unlock()
+        var frameProperties: CFDictionary?
+        if force {
+            let properties: [String: Any] = [
+                kVTEncodeFrameOptionKey_ForceKeyFrame as String: true,
+            ]
+            frameProperties = properties as CFDictionary
+        }
+        var infoFlags = VTEncodeInfoFlags()
+        let status = VTCompressionSessionEncodeFrame(
+            session, imageBuffer: pixelBuffer,
+            presentationTimeStamp: pts,
+            duration: duration.isValid ? duration : .invalid,
+            frameProperties: frameProperties,
+            sourceFrameRefcon: nil, infoFlagsOut: &infoFlags)
+        if status != noErr {
+            onError?("Falha ao codificar frame (erro \(status)).")
+        }
+    }
+
+    func stop() {
+        if let session {
+            VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(session)
+        }
+        session = nil
+        configuration = nil
+    }
+
+    // MARK: - Callback do VideoToolbox
+
+    private static let compressionCallback: VTCompressionOutputCallback = {
+        refcon, _, status, _, sampleBuffer in
+        guard let refcon, status == noErr, let sampleBuffer else { return }
+        let encoder = Unmanaged<VideoEncoder>.fromOpaque(refcon).takeUnretainedValue()
+        encoder.handleEncoded(sampleBuffer)
+    }
+
+    private func handleEncoded(_ sampleBuffer: CMSampleBuffer) {
+        guard let config = configuration,
+              let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+              let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+        let isKeyframe = Self.isKeyframe(sampleBuffer)
+        let parameterSets = Self.parameterSets(from: formatDescription, codec: config.codec)
+        if !parameterSets.isEmpty { lastParameterSets = parameterSets }
+        guard let avccData = Self.copyData(from: dataBuffer) else { return }
+        var annexB = Data()
+        if isKeyframe {
+            for set in parameterSets {
+                annexB.append(contentsOf: [0, 0, 0, 1])
+                annexB.append(set)
+            }
+        }
+        annexB.append(Self.convertAVCCToAnnexB(avccData))
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let ptsMicroseconds = Int64((CMTimeGetSeconds(pts) * 1_000_000).rounded())
+        onEncodedFrame?(EncodedFrame(annexBData: annexB,
+                                     parameterSets: parameterSets.isEmpty ? lastParameterSets : parameterSets,
+                                     isKeyframe: isKeyframe,
+                                     ptsMicroseconds: ptsMicroseconds))
+    }
+
+    private static func isKeyframe(_ sampleBuffer: CMSampleBuffer) -> Bool {
+        guard let attachments = CMSampleBufferGetSampleAttachmentsArray(
+                sampleBuffer, createIfNecessary: false) as? [[CFString: Any]],
+              let first = attachments.first else { return true }
+        if let notSync = first[kCMSampleAttachmentKey_NotSync] as? Bool {
+            return !notSync
+        }
+        return true
+    }
+
+    private static func parameterSets(from description: CMVideoFormatDescription,
+                                      codec: VideoCodec) -> [Data] {
+        var sets: [Data] = []
+        var count = 0
+        // Primeira chamada só para descobrir quantos parameter sets existem.
+        switch codec {
+        case .h264:
+            var pointer: UnsafePointer<UInt8>?
+            var size = 0
+            var nalHeaderLength: Int32 = 0
+            let status = CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                description, parameterSetIndex: 0,
+                parameterSetPointerOut: &pointer, parameterSetSizeOut: &size,
+                parameterSetCountOut: &count, nalUnitHeaderLengthOut: &nalHeaderLength)
+            guard status == noErr else { return [] }
+            for index in 0..<count {
+                var setPointer: UnsafePointer<UInt8>?
+                var setSize = 0
+                if CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                    description, parameterSetIndex: index,
+                    parameterSetPointerOut: &setPointer, parameterSetSizeOut: &setSize,
+                    parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr,
+                   let setPointer {
+                    sets.append(Data(bytes: setPointer, count: setSize))
+                }
+            }
+        case .hevc:
+            var pointer: UnsafePointer<UInt8>?
+            var size = 0
+            var nalHeaderLength: Int32 = 0
+            let status = CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(
+                description, parameterSetIndex: 0,
+                parameterSetPointerOut: &pointer, parameterSetSizeOut: &size,
+                parameterSetCountOut: &count, nalUnitHeaderLengthOut: &nalHeaderLength)
+            guard status == noErr else { return [] }
+            for index in 0..<count {
+                var setPointer: UnsafePointer<UInt8>?
+                var setSize = 0
+                if CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(
+                    description, parameterSetIndex: index,
+                    parameterSetPointerOut: &setPointer, parameterSetSizeOut: &setSize,
+                    parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr,
+                   let setPointer {
+                    sets.append(Data(bytes: setPointer, count: setSize))
+                }
+            }
+        }
+        return sets
+    }
+
+    private static func copyData(from blockBuffer: CMBlockBuffer) -> Data? {
+        let length = CMBlockBufferGetDataLength(blockBuffer)
+        guard length > 0 else { return nil }
+        var data = Data(count: length)
+        let status = data.withUnsafeMutableBytes { rawBuffer -> OSStatus in
+            guard let base = rawBuffer.baseAddress else { return -1 }
+            return CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0,
+                                              dataLength: length, destination: base)
+        }
+        return status == noErr ? data : nil
+    }
+
+    /// AVCC (NALs prefixadas por comprimento u32 BE) → Annex B (start codes).
+    static func convertAVCCToAnnexB(_ data: Data) -> Data {
+        var output = Data(capacity: data.count + 16)
+        var offset = 0
+        while offset + 4 <= data.count {
+            let length = data.withUnsafeBytes { raw -> Int in
+                let bytes = raw.bindMemory(to: UInt8.self)
+                return Int(bytes[offset]) << 24 | Int(bytes[offset + 1]) << 16
+                    | Int(bytes[offset + 2]) << 8 | Int(bytes[offset + 3])
+            }
+            offset += 4
+            guard length > 0, offset + length <= data.count else { break }
+            output.append(contentsOf: [0, 0, 0, 1])
+            output.append(data.subdata(in: offset..<(offset + length)))
+            offset += length
+        }
+        return output
+    }
+}

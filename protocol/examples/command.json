@@ -1,0 +1,8 @@
+{
+  "commandId": "win-0001",
+  "origin": "windows",
+  "patch": {
+    "zoom": 2.0,
+    "bitrateBps": 24000000
+  }
+}
