@@ -31,6 +31,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -357,7 +358,7 @@ void DeliveryLoop(std::shared_ptr<FilterState> state) {
                     start = state->frameIndex * AvgTimePerFrame(format.fps);
                     state->frameIndex++;
                 }
-                const REFERENCE_TIME end = start + AvgTimePerFrame(format.fps);
+                REFERENCE_TIME end = start + AvgTimePerFrame(format.fps);
                 sample->SetTime(&start, &end);
                 sample->SetSyncPoint(TRUE);
                 sample->SetDiscontinuity(start == 0 ? TRUE : FALSE);
@@ -716,7 +717,7 @@ public:
         IEnumMediaTypes** enumerator) override {
         if (enumerator == nullptr)
             return E_POINTER;
-        *enumerator = new (std::nothrow) EnumMediaTypes();
+        *enumerator = new (std::nothrow) class EnumMediaTypes();
         return *enumerator != nullptr ? S_OK : E_OUTOFMEMORY;
     }
 
@@ -1128,7 +1129,7 @@ public:
             return E_POINTER;
         if (pin_ == nullptr)
             return E_OUTOFMEMORY;
-        *enumerator = new (std::nothrow) EnumPins(pin_);
+        *enumerator = new (std::nothrow) class EnumPins(pin_);
         return *enumerator != nullptr ? S_OK : E_OUTOFMEMORY;
     }
     HRESULT STDMETHODCALLTYPE FindPin(LPCWSTR id, IPin** pin) override {
@@ -1292,14 +1293,9 @@ HRESULT RegisterInCaptureCategory() {
         {const_cast<GUID*>(&MEDIATYPE_Video),
          const_cast<GUID*>(&MEDIASUBTYPE_RGB32)},
     };
-    REGFILTERPINS pin{};
-    pin.strName = const_cast<LPWSTR>(L"Output");
-    pin.bRendered = FALSE;
-    pin.bOutput = TRUE;
-    pin.bZero = FALSE;
-    pin.bMany = FALSE;
-    pin.clsConnectsToFilter = nullptr;
-    pin.strConnectsToPin = nullptr;
+    REGFILTERPINS2 pin{};
+    pin.dwFlags = REG_PINFLAG_B_OUTPUT;
+    pin.cInstances = 1;
     pin.nMediaTypes = 2;
     pin.lpMediaType = mediaTypes;
     pin.nMediums = 0;
@@ -1309,8 +1305,8 @@ HRESULT RegisterInCaptureCategory() {
     REGFILTER2 filter{};
     filter.dwVersion = 2;
     filter.dwMerit = MERIT_NORMAL;
-    filter.cPins = 1;
-    filter.rgPins = &pin;
+    filter.cPins2 = 1;
+    filter.rgPins2 = &pin;
 
     hr = mapper->RegisterFilter(kClsidTayCamFilter,
                                 taycam::shared::kFilterFriendlyName, nullptr,
