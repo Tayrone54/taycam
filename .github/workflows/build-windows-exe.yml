@@ -1,0 +1,125 @@
+name: Build Windows EXE
+
+# Compila o TayCam-v0.1.0.exe portátil (single-file, self-contained, com
+# FFmpeg 7.1 LGPL e a DLL da câmera virtual DirectShow embutidos) num runner
+# windows-latest, rodando o mesmo windows-app/build-portable.ps1 que roda no
+# PC do usuário. O .exe não é assinado: o SmartScreen pode avisar na
+# primeira execução (veja docs/usar-windows.md).
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "windows-app/**"
+      - ".github/workflows/build-windows-exe.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-exe:
+    name: Build portable EXE
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Show tool versions
+        shell: pwsh
+        run: |
+          dotnet --list-sdks
+          cmake --version
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion
+
+      - name: Build portable EXE (build-portable.ps1)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build-logs | Out-Null
+          # Continue aqui: quem decide sucesso/erro é o script (ele usa
+          # ErrorActionPreference=Stop por dentro e lança em qualquer falha);
+          # avisos de cmake/dotnet no stderr não podem abortar o passo.
+          $ErrorActionPreference = "Continue"
+          if (Get-Variable PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $false
+          }
+          try {
+            & ./windows-app/build-portable.ps1 *>&1 |
+              Tee-Object -FilePath build-logs/build-windows.log
+          } catch {
+            $_ | Out-String | Tee-Object -FilePath build-logs/build-windows-error.log
+            throw
+          }
+          if (-not (Test-Path "dist/TayCam-v0.1.0.exe")) {
+            throw "build-portable.ps1 terminou sem gerar dist/TayCam-v0.1.0.exe (veja o log)."
+          }
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-windows-log
+          path: build-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Summarize EXE
+        shell: pwsh
+        run: |
+          $exe = "dist/TayCam-v0.1.0.exe"
+          if (-not (Test-Path $exe)) { throw "Executável não encontrado: $exe" }
+          $size = (Get-Item $exe).Length
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $lines = @(
+            "## TayCam Windows (portátil)",
+            "",
+            "- Arquivo: ``TayCam-v0.1.0.exe``",
+            "- Tamanho: $size bytes",
+            "- SHA-256: ``$hash``",
+            "- Conteúdo: app WPF .NET 8 self-contained + FFmpeg 7.1 LGPL embutido + câmera virtual DirectShow embutida",
+            "",
+            "> O .exe não é assinado digitalmente; o SmartScreen pode avisar",
+            "> na primeira execução. Guia: ``docs/usar-windows.md``"
+          )
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TayCam-windows-v0.1.0
+          path: |
+            dist/TayCam-v0.1.0.exe
+            dist/TayCam-v0.1.0.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish EXE to GitHub Release v0.1.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          gh release view v0.1.0 *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v0.1.0 --title "TayCam v0.1.0" --notes "iPhone como webcam profissional no Windows, 100% local. IPA unsigned (sideload com Apple ID gratuito, guia em docs/instalar-iphone.md) e EXE portátil para Windows (guia em docs/usar-windows.md)."
+            if ($LASTEXITCODE -ne 0) {
+              gh release view v0.1.0 *> $null
+              if ($LASTEXITCODE -ne 0) { throw "Não foi possível criar nem encontrar a release v0.1.0" }
+            }
+          }
+          gh release upload v0.1.0 dist/TayCam-v0.1.0.exe dist/TayCam-v0.1.0.exe.sha256 --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar o EXE para a release v0.1.0" }

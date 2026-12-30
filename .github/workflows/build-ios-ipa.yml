@@ -1,0 +1,179 @@
+name: Build iOS IPA
+
+# Compila o app iOS (ios-app/) num runner macOS gratuito do GitHub Actions,
+# sem assinatura, e publica um .ipa "unsigned" como artifact.
+# Esse .ipa NÃO instala direto no iPhone: ele precisa ser re-assinado com um
+# Apple ID gratuito por uma ferramenta de sideload (Sideloadly, AltStore ou
+# SideStore). Veja docs/instalar-iphone.md.
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "ios-app/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode and Swift versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          xcode-select -p
+
+      - name: Install XcodeGen (if missing)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen já está instalado:"
+          else
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project from ios-app/project.yml
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ios-app
+          xcodegen generate --spec project.yml
+          ls -la
+          test -d TayCam.xcodeproj
+
+      - name: Build Release for iphoneos (arm64, unsigned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build dist
+          xcodebuild \
+            -project ios-app/TayCam.xcodeproj \
+            -scheme TayCam \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build/xcodebuild.log
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Package unsigned IPA
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/TayCam.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "TayCam.app não encontrado em $APP_PATH; procurando no DerivedData:"
+            find build/DerivedData -name "TayCam.app" -maxdepth 6 -print
+            APP_PATH="$(find build/DerivedData -name "TayCam.app" -type d | head -n 1)"
+          fi
+          test -n "$APP_PATH"
+          test -d "$APP_PATH"
+          echo "App encontrado: $APP_PATH"
+
+          INFO_PLIST="$APP_PATH/Info.plist"
+          test -f "$INFO_PLIST"
+          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST")"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")"
+          EXECUTABLE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST")"
+          echo "Bundle ID:  $BUNDLE_ID"
+          echo "Versão:     $VERSION"
+          echo "Executável: $EXECUTABLE_NAME"
+          if [ "$BUNDLE_ID" != "com.tayrone.taycam" ]; then
+            echo "ERRO: bundle id inesperado: $BUNDLE_ID (esperado com.tayrone.taycam)"
+            exit 1
+          fi
+
+          EXECUTABLE_PATH="$APP_PATH/$EXECUTABLE_NAME"
+          test -f "$EXECUTABLE_PATH"
+          file "$EXECUTABLE_PATH"
+          lipo -info "$EXECUTABLE_PATH"
+          if ! lipo -info "$EXECUTABLE_PATH" | grep -q "arm64"; then
+            echo "ERRO: executável não contém arquitetura arm64"
+            exit 1
+          fi
+
+          rm -rf build/staging
+          mkdir -p build/staging/Payload dist
+          cp -R "$APP_PATH" build/staging/Payload/TayCam.app
+
+          IPA_NAME="TayCam-v${VERSION}-unsigned.ipa"
+          ditto -c -k --sequesterRsrc --keepParent build/staging/Payload "dist/$IPA_NAME"
+          (cd dist && shasum -a 256 "$IPA_NAME" > "$IPA_NAME.sha256")
+
+          IPA_SIZE="$(stat -f%z "dist/$IPA_NAME")"
+          SHA256="$(awk '{print $1}' "dist/$IPA_NAME.sha256")"
+          ls -lh dist
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "ipa_name=$IPA_NAME" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## TayCam IPA (unsigned)"
+            echo ""
+            echo "- Arquivo: \`$IPA_NAME\`"
+            echo "- Versão: $VERSION"
+            echo "- Bundle ID: $BUNDLE_ID"
+            echo "- Tamanho: $IPA_SIZE bytes"
+            echo "- SHA-256: \`$SHA256\`"
+            echo ""
+            echo "> Este IPA é **unsigned** (sem assinatura). Ele não instala"
+            echo "> direto no iPhone: use Sideloadly, AltStore ou SideStore no"
+            echo "> Windows para re-assinar com seu Apple ID gratuito."
+            echo "> Guia: \`docs/instalar-iphone.md\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TayCam-ipa-v${{ steps.package.outputs.version }}
+          path: |
+            dist/*.ipa
+            dist/*.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish IPA to GitHub Release v0.1.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release create v0.1.0 \
+              --title "TayCam v0.1.0" \
+              --notes "iPhone como webcam profissional no Windows, 100% local. IPA unsigned (sideload com Apple ID gratuito, guia em docs/instalar-iphone.md) e EXE portátil para Windows (guia em docs/usar-windows.md)." \
+              || gh release view v0.1.0 >/dev/null
+          fi
+          gh release upload v0.1.0 dist/*.ipa dist/*.ipa.sha256 --clobber
