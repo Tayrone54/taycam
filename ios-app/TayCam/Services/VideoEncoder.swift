@@ -36,6 +36,13 @@ final class VideoEncoder {
     /// pedido não estiver disponível neste aparelho.
     @discardableResult
     func configure(_ config: Configuration) -> Bool {
+        guard config.width > 0, config.height > 0,
+              config.width <= 7680, config.height <= 4320,
+              config.fps.isFinite, config.fps > 0, config.fps <= 240,
+              config.bitrateBps > 0 else {
+            onError?("Configuração de encoder inválida (\(config.width)x\(config.height) @ \(config.fps) fps).")
+            return false
+        }
         if configuration == config, session != nil { return true }
         stop()
         let codecType: CMVideoCodecType = config.codec == .hevc

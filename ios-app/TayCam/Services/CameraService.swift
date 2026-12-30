@@ -50,34 +50,82 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     private func configureLocked(device: AVCaptureDevice, format: AVCaptureDevice.Format,
                                  formatId: String, fps: Double, hdrEnabled: Bool) throws {
+        // Valida tudo ANTES de tocar na sessão: valores inválidos aqui
+        // levantam NSException no AVFoundation (não capturável em Swift)
+        // e derrubam o app. Erro vira mensagem na tela, app continua aberto.
+        guard device.formats.contains(format) else {
+            throw CameraError.configurationFailed("Formato não pertence à câmera selecionada.")
+        }
+        let safeFps = fps.isFinite && fps > 0 ? fps : 30
+        let clampedFps = Self.clampFps(safeFps, for: format)
+        guard clampedFps.isFinite, clampedFps > 0 else {
+            throw CameraError.configurationFailed("FPS inválido para o formato selecionado.")
+        }
+        let duration = CMTime(seconds: 1.0 / clampedFps, preferredTimescale: 600)
+        guard duration.isValid, duration.value > 0 else {
+            throw CameraError.configurationFailed("Duração de quadro inválida.")
+        }
+
         session.beginConfiguration()
-        defer { session.commitConfiguration() }
         session.sessionPreset = .inputPriority
 
         for input in session.inputs { session.removeInput(input) }
-        let input = try AVCaptureDeviceInput(device: device)
-        guard session.canAddInput(input) else { throw CameraError.cannotAddInput }
+        let input: AVCaptureDeviceInput
+        do {
+            input = try AVCaptureDeviceInput(device: device)
+        } catch {
+            session.commitConfiguration()
+            throw error
+        }
+        guard session.canAddInput(input) else {
+            session.commitConfiguration()
+            throw CameraError.cannotAddInput
+        }
         session.addInput(input)
 
         if videoOutput == nil {
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
-            // 420f (NV12 full range) é o formato natural do encoder de hardware.
-            output.videoSettings = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-            ]
+            // Só pede 420f se a saída realmente suportar neste aparelho;
+            // senão 420v; senão deixa o padrão do sistema.
+            let available = output.availableVideoPixelFormatTypes
+            if available.contains(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) {
+                output.videoSettings = [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                ]
+            } else if available.contains(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) {
+                output.videoSettings = [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                ]
+            }
             output.setSampleBufferDelegate(self, queue: outputQueue)
-            guard session.canAddOutput(output) else { throw CameraError.cannotAddOutput }
+            guard session.canAddOutput(output) else {
+                session.commitConfiguration()
+                throw CameraError.cannotAddOutput
+            }
             session.addOutput(output)
             videoOutput = output
         }
 
-        try device.lockForConfiguration()
-        device.activeFormat = format
-        let clampedFps = Self.clampFps(fps, for: format)
-        let duration = CMTime(value: 1, timescale: CMTimeScale(clampedFps.rounded()))
-        device.activeVideoMinFrameDuration = duration
-        device.activeVideoMaxFrameDuration = duration
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            session.commitConfiguration()
+            throw error
+        }
+        if device.activeFormat != format {
+            device.activeFormat = format
+        }
+        // Só fixa a duração se ela estiver dentro de um range suportado
+        // pelo formato ativo (fora disso o AVFoundation levanta exceção).
+        let durationSupported = device.activeFormat.videoSupportedFrameRateRanges.contains {
+            CMTimeCompare(duration, $0.minFrameDuration) >= 0
+                && CMTimeCompare(duration, $0.maxFrameDuration) <= 0
+        }
+        if durationSupported {
+            device.activeVideoMinFrameDuration = duration
+            device.activeVideoMaxFrameDuration = duration
+        }
         if device.activeFormat.isVideoHDRSupported {
             device.automaticallyAdjustsVideoHDREnabled = false
             device.isVideoHDREnabled = hdrEnabled
@@ -86,6 +134,10 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
         currentDevice = device
         currentFormatId = formatId
+        // Commit ANTES de startRunning: iniciar a sessão dentro da
+        // transação begin/commitConfiguration levanta NSException e era
+        // a causa provável do fechamento logo após a permissão de câmera.
+        session.commitConfiguration()
         if !session.isRunning { session.startRunning() }
     }
 
@@ -121,9 +173,13 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             try device.lockForConfiguration()
             defer { device.unlockForConfiguration() }
 
-            next.zoom = min(max(state.zoom, Double(device.minAvailableVideoZoomFactor)),
-                            Double(device.maxAvailableVideoZoomFactor))
-            device.videoZoomFactor = CGFloat(next.zoom)
+            let minZoom = max(1.0, Double(device.minAvailableVideoZoomFactor))
+            let maxZoom = max(minZoom, Double(device.maxAvailableVideoZoomFactor))
+            let requestedZoom = state.zoom.isFinite ? state.zoom : 1.0
+            next.zoom = min(max(requestedZoom, minZoom), maxZoom)
+            if next.zoom.isFinite {
+                device.videoZoomFactor = CGFloat(next.zoom)
+            }
 
             switch state.focusMode {
             case .auto:
@@ -134,7 +190,7 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 if device.isFocusModeSupported(.locked) { device.focusMode = .locked }
             case .manual:
                 if device.isFocusModeSupported(.locked) {
-                    next.lensPosition = min(max(state.lensPosition, 0), 1)
+                    next.lensPosition = min(max(state.lensPosition.isFinite ? state.lensPosition : 0.5, 0), 1)
                     device.setFocusModeLocked(lensPosition: Float(next.lensPosition),
                                               completionHandler: nil)
                 }
@@ -150,10 +206,14 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             case .custom:
                 if device.isExposureModeSupported(.custom) {
                     let format = device.activeFormat
-                    next.iso = min(max(state.iso, Double(format.minISO)), Double(format.maxISO))
-                    let minSeconds = CMTimeGetSeconds(format.minExposureDuration)
-                    let maxSeconds = CMTimeGetSeconds(format.maxExposureDuration)
-                    next.shutterSeconds = min(max(state.shutterSeconds, minSeconds), maxSeconds)
+                    let minISO = Double(format.minISO)
+                    let maxISO = max(minISO, Double(format.maxISO))
+                    next.iso = min(max(state.iso.isFinite ? state.iso : minISO, minISO), maxISO)
+                    var minSeconds = CMTimeGetSeconds(format.minExposureDuration)
+                    var maxSeconds = CMTimeGetSeconds(format.maxExposureDuration)
+                    if !minSeconds.isFinite || minSeconds <= 0 { minSeconds = 1.0 / 8000.0 }
+                    if !maxSeconds.isFinite || maxSeconds < minSeconds { maxSeconds = minSeconds }
+                    next.shutterSeconds = min(max(state.shutterSeconds.isFinite ? state.shutterSeconds : minSeconds, minSeconds), maxSeconds)
                     device.setExposureModeCustom(
                         duration: CMTime(seconds: next.shutterSeconds, preferredTimescale: 1_000_000),
                         iso: Float(next.iso), completionHandler: nil)
@@ -169,8 +229,8 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 if device.isWhiteBalanceModeSupported(.locked) { device.whiteBalanceMode = .locked }
             case .manual:
                 if device.isWhiteBalanceModeSupported(.locked) {
-                    next.whiteBalanceTemperature = min(max(state.whiteBalanceTemperature, 2000), 10000)
-                    next.whiteBalanceTint = min(max(state.whiteBalanceTint, -150), 150)
+                    next.whiteBalanceTemperature = min(max(state.whiteBalanceTemperature.isFinite ? state.whiteBalanceTemperature : 5200, 2000), 10000)
+                    next.whiteBalanceTint = min(max(state.whiteBalanceTint.isFinite ? state.whiteBalanceTint : 0, -150), 150)
                     let temperatureAndTint = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(
                         temperature: Float(next.whiteBalanceTemperature),
                         tint: Float(next.whiteBalanceTint))
@@ -182,7 +242,7 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
             if device.hasTorch {
                 if state.torchEnabled {
-                    next.torchLevel = min(max(state.torchLevel, 0.01), 1.0)
+                    next.torchLevel = min(max(state.torchLevel.isFinite ? state.torchLevel : 0.5, 0.01), 1.0)
                     try device.setTorchModeOn(level: Float(next.torchLevel))
                 } else {
                     device.torchMode = .off
@@ -197,13 +257,23 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
         if let connection = videoOutput?.connection(with: .video),
            connection.isVideoStabilizationSupported {
+            // Só pede modo que o formato ATIVO suporta; pedir modo não
+            // suportado levanta NSException no AVFoundation.
+            let format = device.activeFormat
             switch state.stabilization {
-            case .off: connection.preferredVideoStabilizationMode = .off
-            case .standard: connection.preferredVideoStabilizationMode = .standard
-            case .cinematic:
+            case .off:
+                connection.preferredVideoStabilizationMode = .off
+            case .standard:
                 connection.preferredVideoStabilizationMode =
-                    device.activeFormat.isVideoStabilizationModeSupported(.cinematic)
-                    ? .cinematic : .standard
+                    format.isVideoStabilizationModeSupported(.standard) ? .standard : .off
+            case .cinematic:
+                if format.isVideoStabilizationModeSupported(.cinematic) {
+                    connection.preferredVideoStabilizationMode = .cinematic
+                } else if format.isVideoStabilizationModeSupported(.standard) {
+                    connection.preferredVideoStabilizationMode = .standard
+                } else {
+                    connection.preferredVideoStabilizationMode = .off
+                }
             }
         }
         return next
@@ -211,10 +281,14 @@ final class CameraService: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     private static func clampGains(_ gains: AVCaptureDevice.WhiteBalanceGains,
                                    maxGain: Float) -> AVCaptureDevice.WhiteBalanceGains {
-        AVCaptureDevice.WhiteBalanceGains(
-            redGain: min(max(gains.redGain, 1.0), maxGain),
-            greenGain: min(max(gains.greenGain, 1.0), maxGain),
-            blueGain: min(max(gains.blueGain, 1.0), maxGain))
+        let cap = maxGain.isFinite && maxGain >= 1.0 ? maxGain : 1.0
+        func clamp(_ value: Float) -> Float {
+            value.isFinite ? min(max(value, 1.0), cap) : 1.0
+        }
+        return AVCaptureDevice.WhiteBalanceGains(
+            redGain: clamp(gains.redGain),
+            greenGain: clamp(gains.greenGain),
+            blueGain: clamp(gains.blueGain))
     }
 
     // MARK: - AVCaptureVideoDataOutputSampleBufferDelegate

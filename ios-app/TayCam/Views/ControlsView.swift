@@ -198,7 +198,7 @@ struct ControlsView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Slider(value: Binding(get: { value }, set: onChange), in: range)
+            Slider(value: Binding(get: { min(max(value.isFinite ? value : range.lowerBound, range.lowerBound), range.upperBound) }, set: onChange), in: range)
         }
     }
 }

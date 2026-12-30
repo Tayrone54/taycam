@@ -45,8 +45,14 @@ final class NetworkServer {
             let listener = try NWListener(using: parameters, on: port)
             let txtRecord = NWTXTRecord(["version": String(TayCamConstants.protocolVersion),
                                          "device": deviceName])
+            // Nome Bonjour: sem pontos e no máximo 63 bytes UTF-8, senão o
+            // anúncio falha em aparelhos com nome longo/com caracteres raros.
+            var serviceName = deviceName.replacingOccurrences(of: ".", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if serviceName.isEmpty { serviceName = "TayCam" }
+            while serviceName.utf8.count > 63 { serviceName.removeLast() }
             listener.service = NWListener.Service(
-                name: deviceName, type: TayCamConstants.bonjourServiceType,
+                name: serviceName, type: TayCamConstants.bonjourServiceType,
                 domain: nil, txtRecord: txtRecord)
             listener.newConnectionHandler = { [weak self] newConnection in
                 self?.accept(newConnection)

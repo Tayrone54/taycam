@@ -226,7 +226,7 @@ struct ByeMessage: Codable {
 
 enum TayCamConstants {
     static let protocolVersion = 1
-    static let appVersion = "0.1.0"
+    static let appVersion = "0.1.1"
     static let tcpPort: UInt16 = 27016
     static let bonjourServiceType = "_taycam._tcp"
     static let maxPayloadLength = 16 * 1024 * 1024

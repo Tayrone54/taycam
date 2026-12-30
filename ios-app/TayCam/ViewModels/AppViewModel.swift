@@ -152,7 +152,33 @@ final class AppViewModel: ObservableObject {
             initial.fps = min(30, preferred.maxFps)
         }
         state = initial
-        apply(patch: CameraStatePatch(), origin: "ios")
+        if apply(patch: CameraStatePatch(), origin: "ios") {
+            errorMessage = nil
+            return
+        }
+        // Fallback defensivo: tenta outros formatos (do menor para o
+        // maior) e outras lentes antes de desistir. O app fica aberto
+        // com a mensagem de erro mesmo se nenhum formato funcionar.
+        for candidateLens in capabilities.lenses {
+            let candidates = candidateLens.formats
+                .filter { $0.width * $0.height <= 1920 * 1080 }
+                .sorted { $0.width * $0.height < $1.width * $1.height }
+            for candidate in candidates where candidate.id != initial.formatId {
+                var attempt = state
+                attempt.lensId = candidateLens.id
+                attempt.formatId = candidate.id
+                attempt.width = candidate.width
+                attempt.height = candidate.height
+                attempt.fps = min(30, candidate.maxFps)
+                state = attempt
+                if apply(patch: CameraStatePatch(), origin: "ios") {
+                    errorMessage = nil
+                    return
+                }
+            }
+        }
+        errorMessage = "Não foi possível iniciar a câmera neste aparelho. "
+            + "Feche outros apps que usam a câmera e reabra o TayCam."
     }
 
     // MARK: - Aplicação de estado (caminho único local/remoto)
@@ -163,6 +189,11 @@ final class AppViewModel: ObservableObject {
     func apply(patch: CameraStatePatch, origin: String,
                commandId: String? = nil, broadcastState: Bool = true) -> Bool {
         var next = patch.applied(to: state)
+        // Sanitiza valores que podem vir de COMMAND remoto: NaN/infinito
+        // ou dimensões absurdas não podem derrubar o app (overflow, etc.).
+        if !next.fps.isFinite || next.fps <= 0 { next.fps = 30 }
+        next.width = min(max(next.width, 16), 7680)
+        next.height = min(max(next.height, 16), 4320)
         next.bitrateBps = min(max(next.bitrateBps, TayCamConstants.minBitrateBps),
                               TayCamConstants.maxBitrateBps)
         next.rotationDegrees = [0, 90, 180, 270].min {
@@ -202,6 +233,10 @@ final class AppViewModel: ObservableObject {
             }
         }
 
+        // Encoder só é criado com cliente pareado: na abertura o app só
+        // precisa de preview + rede, e qualquer falha do VideoToolbox
+        // não pode derrubar a inicialização.
+        if handshakeDone {
         let encoderConfig = VideoEncoder.Configuration(
             codec: next.codec, width: next.width, height: next.height,
             fps: next.fps, bitrateBps: next.bitrateBps, hdrEnabled: next.hdrEnabled)
@@ -216,6 +251,7 @@ final class AppViewModel: ObservableObject {
                 errorMessage = "Encoder de vídeo indisponível neste aparelho."
                 return false
             }
+        }
         }
 
         next = camera.applyControls(next)
@@ -527,6 +563,8 @@ final class AppViewModel: ObservableObject {
                     encoding: "pcm_s16le", sampleRate: audioConfig.sampleRate,
                     channels: audioConfig.channels, bitsPerSample: 16)))
             }
+            // Agora sim cria o encoder (adiado da inicialização).
+            apply(patch: CameraStatePatch(), origin: "ios", broadcastState: false)
             encoder.requestKeyframe()
         case .command:
             guard handshakeDone else {

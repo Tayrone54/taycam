@@ -55,8 +55,8 @@ final class CapabilityDiscovery {
                 maxZoom: Double(device.maxAvailableVideoZoomFactor),
                 minISO: Double(device.activeFormat.minISO),
                 maxISO: Double(device.activeFormat.maxISO),
-                minExposureSeconds: CMTimeGetSeconds(device.activeFormat.minExposureDuration),
-                maxExposureSeconds: CMTimeGetSeconds(device.activeFormat.maxExposureDuration),
+                minExposureSeconds: Self.finiteSeconds(device.activeFormat.minExposureDuration),
+                maxExposureSeconds: Self.finiteSeconds(device.activeFormat.maxExposureDuration),
                 supportsFocusLock: device.isFocusModeSupported(.locked),
                 supportsManualFocus: device.isFocusModeSupported(.locked),
                 supportsWhiteBalanceLock: device.isWhiteBalanceModeSupported(.locked),
@@ -80,6 +80,11 @@ final class CapabilityDiscovery {
             return rank($0) < rank($1)
         }
         return Capabilities(lenses: lenses)
+    }
+
+    private static func finiteSeconds(_ time: CMTime) -> Double {
+        let seconds = CMTimeGetSeconds(time)
+        return seconds.isFinite && seconds > 0 ? seconds : 0
     }
 
     static func fourCCString(_ code: FourCharCode) -> String {
