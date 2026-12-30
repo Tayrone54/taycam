@@ -23,11 +23,10 @@ targets:
       - path: TayCam
         excludes:
           - Info.plist
-    # O Info.plist é um arquivo próprio e completo do repositório.
-    # Só referenciamos o caminho aqui (sem "properties"), para o XcodeGen
-    # não gerar/sobrescrever nem duplicar chaves do arquivo entregue.
-    info:
-      path: TayCam/Info.plist
+    # Sem bloco "info:": com ele, o XcodeGen regenera o Info.plist com
+    # valores padrão e apaga as chaves próprias (permissões de câmera,
+    # microfone, rede local e Bonjour). O arquivo TayCam/Info.plist é
+    # usado como está via INFOPLIST_FILE + GENERATE_INFOPLIST_FILE=NO.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tayrone.taycam
