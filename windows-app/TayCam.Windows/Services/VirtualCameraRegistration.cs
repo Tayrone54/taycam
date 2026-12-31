@@ -58,7 +58,14 @@ public static class VirtualCameraRegistration
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "TayCam", "VirtualCamera");
 
+    // Nome versionado: atualizar grava um arquivo novo em vez de brigar
+    // com a DLL antiga carregada no OBS/Discord/navegador. O registro
+    // passa a apontar para a nova; aplicativos já abertos seguem com a
+    // antiga até serem reabertos.
     public static string InstalledDllPath =>
+        Path.Combine(InstalledDllDirectory, "TayCamVirtualCamera-v0.1.1.dll");
+
+    private static string LegacyDllPath =>
         Path.Combine(InstalledDllDirectory, "TayCamVirtualCamera.dll");
 
     private static string ResultFilePath => Path.Combine(
@@ -88,6 +95,16 @@ public static class VirtualCameraRegistration
                 "A câmera \"TayCam\" ainda não está registrada no Windows. " +
                 "Clique em \"Registrar Câmera Virtual\" (pede confirmação " +
                 "de administrador uma vez) ou use o Modo Zero-Admin.");
+        }
+        if (!string.Equals(dllPath, InstalledDllPath,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return new VirtualCameraStatusInfo(
+                VirtualCameraRegistrationState.NeedsRepair,
+                "A câmera registrada é de uma versão anterior " +
+                $"({dllPath}). Feche o OBS/Discord/navegador que estejam " +
+                "usando a TayCam e clique em \"Registrar Câmera Virtual\" " +
+                "para atualizar a DLL.");
         }
         if (!File.Exists(dllPath))
         {
@@ -246,16 +263,19 @@ public static class VirtualCameraRegistration
             return (3, "O registro terminou, mas a conferência falhou: " +
                        status.Detail);
         return (0, "Câmera virtual \"TayCam\" registrada. Escolha TayCam " +
-                   "como câmera no Discord/Zoom/Meet/Chrome/Edge/Teams/OBS " +
-                   "(reabra o aplicativo se ele já estava aberto).");
+                   "como câmera no Discord/Zoom/Meet/Chrome/Edge/Teams/OBS. " +
+                   "Se o OBS (ou outro aplicativo) já estava aberto usando " +
+                   "a TayCam, feche e reabra para carregar a DLL nova.");
     }
 
     private static (int ExitCode, string Message) UnregisterElevated()
     {
         var problems = new List<string>();
 
-        // 1) DllUnregisterServer da DLL instalada (remove COM + categoria).
-        var dllPath = File.Exists(InstalledDllPath) ? InstalledDllPath : null;
+        // 1) DllUnregisterServer da DLL instalada, atual ou antiga
+        //    (remove COM + categoria).
+        var dllPath = File.Exists(InstalledDllPath) ? InstalledDllPath
+            : File.Exists(LegacyDllPath) ? LegacyDllPath : null;
         if (dllPath is not null)
         {
             var hr = CallDllEntryPoint(dllPath, "DllUnregisterServer");
@@ -289,8 +309,9 @@ public static class VirtualCameraRegistration
         {
             problems.Add(
                 "não consegui apagar " + InstalledDllDirectory +
-                $" ({ex.Message}). Feche os aplicativos que usam a câmera " +
-                "TayCam e desregistre de novo para limpar os arquivos.");
+                $" ({ex.Message}). Feche o OBS e os aplicativos que usam " +
+                "a câmera TayCam (Discord, Zoom, Meet, navegador) e " +
+                "desregistre de novo para limpar os arquivos.");
         }
 
         if (problems.Count > 0)

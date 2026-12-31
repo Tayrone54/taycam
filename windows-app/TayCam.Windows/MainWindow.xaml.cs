@@ -20,7 +20,7 @@ public partial class MainWindow : Window
 
         _trayIcon = new WinForms.NotifyIcon
         {
-            Text = "TayCam v0.1.0",
+            Text = "TayCam v0.1.1",
             Icon = System.Drawing.SystemIcons.Application,
             Visible = true,
         };

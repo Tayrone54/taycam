@@ -540,7 +540,7 @@ public static class FfmpegLoader
                 // Tenta o próximo candidato.
             }
         }
-        return "FFmpeg não encontrado. O TayCam-v0.1.0.exe portátil já embute o " +
+        return "FFmpeg não encontrado. O TayCam-v0.1.1.exe portátil já embute o " +
                "FFmpeg 7.1; neste build de desenvolvimento, coloque as DLLs do " +
                "FFmpeg 7.1 (build shared, win64) ao lado do executável, em " +
                "%LOCALAPPDATA%\\TayCam\\ffmpeg, ou aponte a variável de " +

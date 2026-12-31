@@ -199,7 +199,7 @@ public static class EmbeddedNatives
                     if (!File.Exists(besideExe))
                         return "Este build não traz a TayCamVirtualCamera.dll " +
                                "embutida (build de desenvolvimento). Use o " +
-                               "TayCam-v0.1.0.exe portátil gerado pelo " +
+                               "TayCam-v0.1.1.exe portátil gerado pelo " +
                                "build-portable.ps1, ou coloque a DLL ao lado " +
                                "do executável.";
                     File.Copy(besideExe, destinationPath, overwrite: true);
@@ -218,8 +218,10 @@ public static class EmbeddedNatives
         catch (IOException ex)
         {
             return "Não consegui gravar a DLL da câmera virtual " +
-                   $"({ex.Message}). Se algum aplicativo estiver usando a " +
-                   "câmera TayCam, feche-o e tente de novo.";
+                   $"({ex.Message}). Feche o OBS e qualquer aplicativo que " +
+                   "esteja usando a câmera TayCam (Discord, Zoom, Meet, " +
+                   "navegador) e clique em Registrar de novo. Depois " +
+                   "reabra o aplicativo para ele carregar a DLL nova.";
         }
         catch (Exception ex)
         {

@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.1.3"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "0.1.4"
+    CURRENT_PROJECT_VERSION: "9"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 
@@ -31,8 +31,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tayrone.taycam
         PRODUCT_NAME: TayCam
-        MARKETING_VERSION: "0.1.3"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "0.1.4"
+        CURRENT_PROJECT_VERSION: "9"
         INFOPLIST_FILE: TayCam/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"

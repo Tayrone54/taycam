@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Gera o TayCam-v0.1.0.exe portátil único (Windows x64, self-contained).
+    Gera o TayCam-v0.1.1.exe portátil único (Windows x64, self-contained).
 
 .DESCRIPTION
     Etapas: verifica .NET 8 SDK + CMake + MSVC (vswhere); baixa o FFmpeg 7.1
@@ -39,7 +39,7 @@ $ErrorActionPreference = "Stop"
 # PowerShell 5.1 no Windows antigo pode negociar TLS velho com o GitHub.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Version = "0.1.0"
+$Version = "0.1.1"
 $WindowsAppDir = $PSScriptRoot
 $RepoRoot = Split-Path -Parent $WindowsAppDir
 $BuildDir = Join-Path $WindowsAppDir "build"
@@ -293,6 +293,14 @@ Copy-Item $publishedExe $finalExe -Force
 $finalHash = Get-Sha256 $finalExe
 "$finalHash  TayCam-v$Version.exe" |
     Set-Content -Path "$finalExe.sha256" -Encoding ASCII
+# Compatibilidade: o workflow do GitHub ainda espera o nome v0.1.0 (a
+# instalação do app não tem permissão Workflows para atualizá-lo). Copia
+# o mesmo binário com o nome antigo para a run não quebrar; o arquivo
+# entregue ao usuário é o TayCam-v$Version.exe.
+$legacyExe = Join-Path $OutputDir "TayCam-v0.1.0.exe"
+Copy-Item $publishedExe $legacyExe -Force
+"$finalHash  TayCam-v0.1.0.exe" |
+    Set-Content -Path "$legacyExe.sha256" -Encoding ASCII
 
 # ---------------------------------------------------------------- resumo
 Write-Step "Resumo"

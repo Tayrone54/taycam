@@ -15,13 +15,13 @@ pela **janela de captura limpa** do Modo Zero-Admin. Guia de uso completo:
 | `TayCam.Windows` | App WPF .NET 8 (tema escuro), decoder FFmpeg com hardware, áudio waveOut, bandeja, publicador de frames NV12, registrar/desregistrar a câmera virtual com UAC sob demanda, extração dos nativos embutidos. |
 | `TayCam.Tests` | Testes de protocolo (framing, JSONs de `protocol/examples/`, mDNS, plist usbmuxd, perfis) + layout compartilhado/NV12. |
 | `virtual-camera/` | Filtro DirectShow C++ próprio (`TayCamVirtualCamera.dll`, CMake/MSVC, runtime estático). Veja [virtual-camera/README.md](virtual-camera/README.md). |
-| `build-portable.ps1` | Gera o `TayCam-v0.1.0.exe` portátil único (abaixo). |
+| `build-portable.ps1` | Gera o `TayCam-v0.1.1.exe` portátil único (abaixo). |
 
 ## Build portátil (o .exe único)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File windows-app\build-portable.ps1
-# gera dist\TayCam-v0.1.0.exe + dist\TayCam-v0.1.0.exe.sha256
+# gera dist\TayCam-v0.1.1.exe + dist\TayCam-v0.1.1.exe.sha256
 ```
 
 Pré-requisitos: Windows x64, .NET 8 SDK, CMake e Visual Studio/Build Tools
@@ -81,7 +81,7 @@ clica em **Registrar Câmera Virtual** e confirma o UAC.
 
 ### Spout2: decisão
 
-**Não incluído na v0.1.0.** O Spout2 (BSD) exigiria embutir/compilar uma
+**Não incluído na v0.1.1.** O Spout2 (BSD) exigiria embutir/compilar uma
 DLL nativa DirectX adicional e, no OBS, um plugin de terceiros
 (Spout2 Capture) instalado pelo usuário — ou seja, não funcionaria "de
 fábrica" justamente no aplicativo onde faria diferença, e não ajuda em

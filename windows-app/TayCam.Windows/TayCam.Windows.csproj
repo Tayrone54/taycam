@@ -10,7 +10,7 @@
     <LangVersion>12</LangVersion>
     <RootNamespace>TayCam.Windows</RootNamespace>
     <AssemblyName>TayCam</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!-- Permite compilar (não rodar) em Linux/macOS: dotnet build -p:EnableWindowsTargeting=true -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

@@ -28,6 +28,8 @@
 #include <ksmedia.h>
 
 #include <atomic>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -60,6 +62,35 @@ constexpr HRESULT kVfwENoClock = 0x80040213L;
 HINSTANCE g_instance = nullptr;
 std::atomic<long> g_objectCount{0};
 std::atomic<long> g_lockCount{0};
+
+// Log diagnóstico limitado em %LOCALAPPDATA%\TayCam\virtual-camera.log:
+// formato negociado, allocator, falhas de GetBuffer/Receive e primeiro
+// frame. Sem ele, um consumidor mostrando verde/preto é indiagnosticável.
+void LogDiag(const char* format, ...) {
+    static std::mutex logMutex;
+    std::lock_guard<std::mutex> lock(logMutex);
+    WCHAR localAppData[MAX_PATH];
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH) == 0)
+        return;
+    WCHAR dir[MAX_PATH];
+    wsprintfW(dir, L"%s\\TayCam", localAppData);
+    CreateDirectoryW(dir, nullptr);
+    WCHAR path[MAX_PATH];
+    wsprintfW(path, L"%s\\virtual-camera.log", dir);
+    FILE* file = nullptr;
+    if (_wfopen_s(&file, path, L"a") != 0 || file == nullptr)
+        return;
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    std::fprintf(file, "[%02d:%02d:%02d.%03d] ", now.wHour, now.wMinute,
+                 now.wSecond, now.wMilliseconds);
+    va_list args;
+    va_start(args, format);
+    std::vfprintf(file, format, args);
+    va_end(args);
+    std::fputc('\n', file);
+    std::fclose(file);
+}
 
 // Formatos negociáveis reais: NV12 e RGB32 em 4 resoluções x 60/30 fps.
 // A ordem importa: é a ordem de EnumMediaTypes/GetStreamCaps e a tentativa
@@ -156,34 +187,64 @@ HRESULT BuildMediaType(const FormatSpec& format, AM_MEDIA_TYPE* mediaType) {
     return S_OK;
 }
 
-// Confere se um AM_MEDIA_TYPE proposto é exatamente um dos formatos que
-// entregamos de verdade; devolve o índice em kFormats ou -1.
+// Casa um AM_MEDIA_TYPE proposto com um formato real nosso. Flexível no
+// que os consumidores variam: FORMAT_VideoInfo ou VideoInfo2, biHeight
+// com sinal, AvgTimePerFrame 0 ou de outro fps (ex.: OBS pede 30 fps num
+// cap de 60) — escolhe o fps mais próximo do mesmo subtype/resolução em
+// vez de recusar e deixar o grafo sem formato acordado.
 int MatchFormat(const AM_MEDIA_TYPE* mediaType) {
     if (mediaType == nullptr || mediaType->majortype != MEDIATYPE_Video ||
-        mediaType->formattype != FORMAT_VideoInfo ||
-        mediaType->cbFormat < sizeof(VIDEOINFOHEADER) ||
         mediaType->pbFormat == nullptr)
         return -1;
     const bool rgb32 = mediaType->subtype == MEDIASUBTYPE_RGB32;
     if (!rgb32 && mediaType->subtype != MEDIASUBTYPE_NV12)
         return -1;
-    const auto* info =
-        reinterpret_cast<const VIDEOINFOHEADER*>(mediaType->pbFormat);
-    const LONG width = info->bmiHeader.biWidth;
-    const LONG height = info->bmiHeader.biHeight < 0
-                            ? -info->bmiHeader.biHeight
-                            : info->bmiHeader.biHeight;
+    LONG width = 0;
+    LONG height = 0;
+    REFERENCE_TIME avgTime = 0;
+    if (mediaType->formattype == FORMAT_VideoInfo &&
+        mediaType->cbFormat >= sizeof(VIDEOINFOHEADER)) {
+        const auto* info =
+            reinterpret_cast<const VIDEOINFOHEADER*>(mediaType->pbFormat);
+        width = info->bmiHeader.biWidth;
+        height = info->bmiHeader.biHeight;
+        avgTime = info->AvgTimePerFrame;
+    } else if (mediaType->formattype == FORMAT_VideoInfo2 &&
+               mediaType->cbFormat >= sizeof(VIDEOINFOHEADER2)) {
+        const auto* info =
+            reinterpret_cast<const VIDEOINFOHEADER2*>(mediaType->pbFormat);
+        width = info->bmiHeader.biWidth;
+        height = info->bmiHeader.biHeight;
+        avgTime = info->AvgTimePerFrame;
+    } else {
+        return -1;
+    }
+    if (height < 0)
+        height = -height;
+    int best = -1;
+    REFERENCE_TIME bestDiff = -1;
     for (int i = 0; i < kFormatCount; ++i) {
         const FormatSpec& format = kFormats[i];
-        // Tolerância de 2 unidades de 100 ns no AvgTimePerFrame: alguns
-        // aplicativos truncam 10000000/60 para 166666 em vez de arredondar.
-        const REFERENCE_TIME diff =
-            info->AvgTimePerFrame - AvgTimePerFrame(format.fps);
-        if (format.rgb32 == rgb32 && format.width == width &&
-            format.height == height && diff >= -2 && diff <= 2)
-            return i;
+        if (format.rgb32 != rgb32 || format.width != width ||
+            format.height != height)
+            continue;
+        if (avgTime <= 0) {
+            // Sem fps pedido: prefere 30 (padrão de chamada/OBS).
+            if (format.fps == 30)
+                return i;
+            if (best < 0)
+                best = i;
+            continue;
+        }
+        REFERENCE_TIME diff = avgTime - AvgTimePerFrame(format.fps);
+        if (diff < 0)
+            diff = -diff;
+        if (best < 0 || diff < bestDiff) {
+            best = i;
+            bestDiff = diff;
+        }
     }
-    return -1;
+    return best;
 }
 
 // Estado compartilhado entre filtro e pin (shared_ptr: nenhum dos dois
@@ -208,6 +269,9 @@ struct FilterState {
     std::atomic<bool> threadRunning{false};
     REFERENCE_TIME streamTimeBase = 0;  // tStart do Run()
     LONGLONG frameIndex = 0;
+    LONGLONG runStartQpc = 0;       // QPC do último Run()
+    REFERENCE_TIME lastTimestamp = -1;  // monotonicidade dos timestamps
+    LONGLONG deliveredCount = 0;
 
     ~FilterState() {
         if (clock != nullptr)
@@ -255,6 +319,8 @@ void DeliveryLoop(std::shared_ptr<FilterState> state) {
     uint32_t scaledWidth = 0;
     uint32_t scaledHeight = 0;
     bool waitingFrameReady = false;
+    LONGLONG getBufferFailures = 0;
+    bool loggedFirstDelivery = false;
 
     LARGE_INTEGER frequency{};
     QueryPerformanceFrequency(&frequency);
@@ -310,6 +376,18 @@ void DeliveryLoop(std::shared_ptr<FilterState> state) {
             allocator->Release();
             break;
         }
+        // Reconfere estado/conexão depois da espera: Pause/Stop/Disconnect
+        // durante a espera não podem gerar entrega fora de hora.
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (state->filterState != State_Running ||
+                state->inputPin != inputPin ||
+                state->allocator != allocator) {
+                inputPin->Release();
+                allocator->Release();
+                continue;
+            }
+        }
 
         const bool hasSignal = reader.ReadLatest(frame);
         const uint32_t dstWidth = static_cast<uint32_t>(format.width);
@@ -337,10 +415,26 @@ void DeliveryLoop(std::shared_ptr<FilterState> state) {
         // consumidor segurasse todos os buffers).
         HRESULT hr = allocator->GetBuffer(&sample, nullptr, nullptr,
                                           AM_GBF_NOWAIT);
+        if (FAILED(hr) || sample == nullptr) {
+            // Sem buffer = consumidor segurando todos; registra de forma
+            // limitada para o log mostrar se é isso que trava a imagem.
+            if (++getBufferFailures == 1 || getBufferFailures % 300 == 0)
+                LogDiag("GetBuffer falhou hr=0x%08lX (falhas=%lld) formato=%s %ldx%ld@%ld",
+                        static_cast<unsigned long>(hr), getBufferFailures,
+                        format.rgb32 ? "RGB32" : "NV12", format.width,
+                        format.height, format.fps);
+        }
         if (SUCCEEDED(hr) && sample != nullptr) {
             BYTE* buffer = nullptr;
             const LONG bufferSize = sample->GetSize();
             const LONG sampleBytes = SampleSizeBytes(format);
+            if (bufferSize < sampleBytes) {
+                if (++getBufferFailures == 1 || getBufferFailures % 300 == 0)
+                    LogDiag("buffer menor que o sample: buffer=%ld sample=%ld formato=%s %ldx%ld@%ld",
+                            bufferSize, sampleBytes,
+                            format.rgb32 ? "RGB32" : "NV12", format.width,
+                            format.height, format.fps);
+            }
             if (SUCCEEDED(sample->GetPointer(&buffer)) && buffer != nullptr &&
                 bufferSize >= sampleBytes) {
                 if (format.rgb32) {
@@ -352,22 +446,54 @@ void DeliveryLoop(std::shared_ptr<FilterState> state) {
                 }
                 sample->SetActualDataLength(sampleBytes);
 
+                // Timestamp de relógio real desde o Run() (QPC), monotônico:
+                // frameIndex*fps pausa junto com a entrega e pode ficar
+                // atrasado/futuro para o consumidor descartar o sample.
                 REFERENCE_TIME start = 0;
                 {
+                    LARGE_INTEGER nowQpc;
+                    QueryPerformanceCounter(&nowQpc);
                     std::lock_guard<std::mutex> lock(state->mutex);
-                    start = state->frameIndex * AvgTimePerFrame(format.fps);
+                    if (state->runStartQpc > 0 && frequency.QuadPart > 0) {
+                        start = static_cast<REFERENCE_TIME>(
+                            (nowQpc.QuadPart - state->runStartQpc) * 10000000LL /
+                            frequency.QuadPart);
+                    }
+                    if (start <= state->lastTimestamp)
+                        start = state->lastTimestamp + 1;
+                    state->lastTimestamp = start;
                     state->frameIndex++;
+                    state->deliveredCount++;
                 }
                 REFERENCE_TIME end = start + AvgTimePerFrame(format.fps);
                 sample->SetTime(&start, &end);
                 sample->SetSyncPoint(TRUE);
-                sample->SetDiscontinuity(start == 0 ? TRUE : FALSE);
+                sample->SetDiscontinuity(FALSE);
                 sample->SetPreroll(FALSE);
+                if (!loggedFirstDelivery) {
+                    loggedFirstDelivery = true;
+                    LogDiag("primeira entrega formato=%s %ldx%ld@%ld sinal=%d Y0=%u UV0=%u,%u buffer=%ld",
+                            format.rgb32 ? "RGB32" : "NV12", format.width,
+                            format.height, format.fps, hasSignal ? 1 : 0,
+                            scaledNv12.empty() ? 0 : scaledNv12[0],
+                            scaledNv12.size() > static_cast<size_t>(dstWidth) * dstHeight
+                                ? scaledNv12[static_cast<size_t>(dstWidth) * dstHeight] : 0,
+                            scaledNv12.size() > static_cast<size_t>(dstWidth) * dstHeight + 1
+                                ? scaledNv12[static_cast<size_t>(dstWidth) * dstHeight + 1] : 0,
+                            bufferSize);
+                }
                 // Receive pode bloquear se o consumidor estiver lento; o
                 // allocator com poucos buffers limita esse bloqueio e o
                 // Stop espera a thread — comportamento padrão de fonte
                 // DirectShow (o grafo para antes de desconectar).
-                inputPin->Receive(sample);
+                const HRESULT receiveHr = inputPin->Receive(sample);
+                if (FAILED(receiveHr) && receiveHr != S_FALSE) {
+                    static std::atomic<LONGLONG> receiveFailures{0};
+                    const LONGLONG failures = ++receiveFailures;
+                    if (failures == 1 || failures % 300 == 0)
+                        LogDiag("Receive falhou hr=0x%08lX (falhas=%lld)",
+                                static_cast<unsigned long>(receiveHr), failures);
+                }
             }
             sample->Release();
         }
@@ -877,14 +1003,29 @@ private:
             return FAILED(hr) ? hr : kVfwENoAllocator;
         }
 
+        // Respeita os requisitos do downstream: cbBuffer nunca menor que
+        // o pedido nem que o sample; buffers de sobra para o consumidor
+        // segurar o frame atual sem travar a entrega (GetBuffer NOWAIT).
         ALLOCATOR_PROPERTIES properties{};
-        properties.cBuffers = requirements.cBuffers > 3 ? requirements.cBuffers : 3;
+        properties.cBuffers = requirements.cBuffers > 4 ? requirements.cBuffers : 4;
         properties.cbBuffer = SampleSizeBytes(kFormats[formatIndex]);
+        if (requirements.cbBuffer > properties.cbBuffer)
+            properties.cbBuffer = requirements.cbBuffer;
         properties.cbAlign = requirements.cbAlign > 1 ? requirements.cbAlign : 1;
         properties.cbPrefix = requirements.cbPrefix;
         ALLOCATOR_PROPERTIES actual{};
         hr = allocator->SetProperties(&properties, &actual);
-        if (SUCCEEDED(hr) && actual.cbBuffer < properties.cbBuffer)
+        LogDiag("FinishConnection formato=%s %ldx%ld@%ld req(buffers=%ld cb=%ld align=%ld prefix=%ld) pedido(buffers=%ld cb=%ld) actual(buffers=%ld cb=%ld) hr=0x%08lX",
+                kFormats[formatIndex].rgb32 ? "RGB32" : "NV12",
+                kFormats[formatIndex].width, kFormats[formatIndex].height,
+                kFormats[formatIndex].fps, requirements.cBuffers,
+                requirements.cbBuffer, requirements.cbAlign,
+                requirements.cbPrefix, properties.cBuffers,
+                properties.cbBuffer, actual.cBuffers, actual.cbBuffer,
+                static_cast<unsigned long>(hr));
+        if (SUCCEEDED(hr) &&
+            (actual.cbBuffer < SampleSizeBytes(kFormats[formatIndex]) ||
+             actual.cBuffers < 1))
             hr = kVfwENoAllocator;
         if (SUCCEEDED(hr))
             hr = inputPin->NotifyAllocator(allocator, FALSE);
@@ -902,6 +1043,7 @@ private:
         state_->allocator = allocator;    // idem
         state_->formatIndex = formatIndex;
         state_->frameIndex = 0;
+        state_->lastTimestamp = -1;
         return S_OK;
     }
 
@@ -942,20 +1084,61 @@ private:
                 if (downstream->QueryAccept(&proposed) != S_OK) {
                     result = kVfwETypeNotAccepted;
                 } else if (allocator != nullptr && inputPin != nullptr) {
-                    ALLOCATOR_PROPERTIES properties{};
-                    properties.cBuffers = 3;
-                    properties.cbBuffer =
-                        SampleSizeBytes(kFormats[formatIndex]);
-                    properties.cbAlign = 1;
-                    properties.cbPrefix = 0;
-                    ALLOCATOR_PROPERTIES actual{};
-                    result = allocator->SetProperties(&properties, &actual);
-                    if (SUCCEEDED(result))
-                        result = inputPin->NotifyAllocator(allocator, FALSE);
+                    // Reconexão de verdade: o downstream precisa receber o
+                    // novo tipo via ReceiveConnection, senão filtro e
+                    // consumidor discordam do formato/allocator e a imagem
+                    // não aparece (verde/preto). Depois renegocia o
+                    // allocator respeitando os requisitos dele.
+                    int previousFormatIndex;
+                    {
+                        std::lock_guard<std::mutex> lock(state_->mutex);
+                        previousFormatIndex = state_->formatIndex;
+                        // Publica antes: callbacks do downstream durante o
+                        // ReceiveConnection (ConnectionMediaType) já veem o
+                        // formato novo.
+                        state_->formatIndex = formatIndex;
+                    }
+                    result = downstream->ReceiveConnection(this, &proposed);
+                    if (FAILED(result)) {
+                        std::lock_guard<std::mutex> lock(state_->mutex);
+                        state_->formatIndex = previousFormatIndex;
+                    }
+                    if (SUCCEEDED(result)) {
+                        ALLOCATOR_PROPERTIES requirements{};
+                        requirements.cbAlign = 1;
+                        inputPin->GetAllocatorRequirements(&requirements);
+                        ALLOCATOR_PROPERTIES properties{};
+                        properties.cBuffers =
+                            requirements.cBuffers > 4 ? requirements.cBuffers : 4;
+                        properties.cbBuffer =
+                            SampleSizeBytes(kFormats[formatIndex]);
+                        if (requirements.cbBuffer > properties.cbBuffer)
+                            properties.cbBuffer = requirements.cbBuffer;
+                        properties.cbAlign =
+                            requirements.cbAlign > 1 ? requirements.cbAlign : 1;
+                        properties.cbPrefix = requirements.cbPrefix;
+                        ALLOCATOR_PROPERTIES actual{};
+                        result = allocator->SetProperties(&properties, &actual);
+                        if (SUCCEEDED(result) &&
+                            (actual.cbBuffer <
+                                 SampleSizeBytes(kFormats[formatIndex]) ||
+                             actual.cBuffers < 1))
+                            result = kVfwENoAllocator;
+                        if (SUCCEEDED(result))
+                            result = inputPin->NotifyAllocator(allocator, FALSE);
+                        LogDiag("ApplyFormat formato=%s %ldx%ld@%ld actual(buffers=%ld cb=%ld) hr=0x%08lX",
+                                kFormats[formatIndex].rgb32 ? "RGB32" : "NV12",
+                                kFormats[formatIndex].width,
+                                kFormats[formatIndex].height,
+                                kFormats[formatIndex].fps, actual.cBuffers,
+                                actual.cbBuffer,
+                                static_cast<unsigned long>(result));
+                    }
                     if (SUCCEEDED(result)) {
                         std::lock_guard<std::mutex> lock(state_->mutex);
                         state_->formatIndex = formatIndex;
                         state_->frameIndex = 0;
+                        state_->lastTimestamp = -1;
                     }
                 }
                 FreeMediaType(proposed);
@@ -1063,6 +1246,7 @@ public:
 
     // IMediaFilter
     HRESULT STDMETHODCALLTYPE Stop() override {
+        LogDiag("Stop");
         StopDeliveryThread(*state_);
         std::lock_guard<std::mutex> lock(state_->mutex);
         state_->filterState = State_Stopped;
@@ -1073,6 +1257,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Pause() override {
+        LogDiag("Pause");
         HRESULT hr = CommitAllocator();
         if (FAILED(hr))
             return hr;
@@ -1089,10 +1274,21 @@ public:
             return hr;
         {
             std::lock_guard<std::mutex> lock(state_->mutex);
-            if (state_->filterState == State_Stopped)
+            if (state_->filterState == State_Stopped) {
                 state_->frameIndex = 0;
+                state_->lastTimestamp = -1;
+            }
             state_->streamTimeBase = start;
+            LARGE_INTEGER nowQpc;
+            QueryPerformanceCounter(&nowQpc);
+            state_->runStartQpc = nowQpc.QuadPart;
             state_->filterState = State_Running;
+            LogDiag("Run formato=%s %ldx%ld@%ld conectado=%d",
+                    kFormats[state_->formatIndex].rgb32 ? "RGB32" : "NV12",
+                    kFormats[state_->formatIndex].width,
+                    kFormats[state_->formatIndex].height,
+                    kFormats[state_->formatIndex].fps,
+                    state_->connectedPin != nullptr ? 1 : 0);
         }
         EnsureDeliveryThread(state_);
         return S_OK;

@@ -503,8 +503,30 @@ final class AppViewModel: ObservableObject {
                              ptsMicroseconds: frame.ptsMicroseconds,
                              payload: frame.annexBData)
         }
-        encoder.onError = { [weak self] message in
-            Task { @MainActor in self?.errorMessage = message }
+        // Erro de encode não é alerta modal: o encoder recria a sessão
+        // sozinho; aqui só registra no diagnóstico visível na tela.
+        encoder.onError = { message in
+            Diagnostics.stage("encoder: \(message)")
+        }
+        encoder.onDiagnostic = { [weak self] message in
+            Diagnostics.stage(message)
+            Task { @MainActor in self?.refreshDiagnostics() }
+        }
+        encoder.onConfigurationChanged = { [weak self] config in
+            Task { @MainActor in
+                guard let self else { return }
+                // Dimensão real do buffer vira a dimensão anunciada:
+                // STATE e VIDEO_CONFIG refletem o que está sendo enviado.
+                self.state.width = config.width
+                self.state.height = config.height
+                self.state.revision += 1
+                self.updateSnapshot(videoConfigPending: true)
+                if self.handshakeDone {
+                    self.server.send(type: .state,
+                                     payload: JSONCoding.encode(self.state))
+                }
+                self.refreshDiagnostics()
+            }
         }
         audio.onAudioFrame = { [weak self] data, pts in
             guard let self else { return }

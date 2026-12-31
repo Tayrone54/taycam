@@ -23,7 +23,14 @@ final class VideoEncoder {
 
     private(set) var configuration: Configuration?
     private var session: VTCompressionSession?
+    /// Sessão marcada inválida por erro do VideoToolbox (-12903 etc.):
+    /// a próxima configuração/frame recria em vez de reusar a morta.
+    private var sessionInvalid = false
+    private var lastRecreateAttempt = Date.distantPast
     private let lock = NSLock()
+    /// Serializa configure/stop/recriação (ciclo de vida) sem bloquear o
+    /// callback do VideoToolbox, que só usa `lock`.
+    private let lifecycleLock = NSLock()
     private var forceKeyframe = true
     private var lastParameterSets: [Data] = []
     /// Frames submetidos aguardando callback; acima do teto, descarta em
@@ -34,13 +41,24 @@ final class VideoEncoder {
 
     var onEncodedFrame: ((EncodedFrame) -> Void)?
     var onError: ((String) -> Void)?
+    /// Diagnóstico não-modal (recriação de sessão, dimensão real do buffer).
+    var onDiagnostic: ((String) -> Void)?
+    /// Encoder passou a usar as dimensões reais do pixel buffer da câmera.
+    var onConfigurationChanged: ((Configuration) -> Void)?
 
     deinit { stop() }
 
     /// (Re)cria a sessão se a configuração mudou. Retorna false se o codec
     /// pedido não estiver disponível neste aparelho.
     @discardableResult
-    func configure(_ config: Configuration) -> Bool {
+    func configure(_ config: Configuration, forceRecreate: Bool = false) -> Bool {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        return configureLocked(config, forceRecreate: forceRecreate)
+    }
+
+    private func configureLocked(_ config: Configuration,
+                                 forceRecreate: Bool) -> Bool {
         guard config.width > 0, config.height > 0,
               config.width <= 7680, config.height <= 4320,
               config.fps.isFinite, config.fps > 0, config.fps <= 240,
@@ -49,10 +67,11 @@ final class VideoEncoder {
             return false
         }
         lock.lock()
-        let alreadyConfigured = configuration == config && session != nil
+        let alreadyConfigured = !forceRecreate && configuration == config
+            && session != nil && !sessionInvalid
         lock.unlock()
         if alreadyConfigured { return true }
-        stop()
+        stopLocked()
         let codecType: CMVideoCodecType = config.codec == .hevc
             ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264
         var created: VTCompressionSession?
@@ -88,6 +107,7 @@ final class VideoEncoder {
         lock.lock()
         session = created
         configuration = config
+        sessionInvalid = false
         forceKeyframe = true
         inFlightFrames = 0
         lock.unlock()
@@ -142,16 +162,38 @@ final class VideoEncoder {
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         guard pts.isValid, CMTimeGetSeconds(pts).isFinite else { return }
         let duration = CMSampleBufferGetDuration(sampleBuffer)
+        let bufferWidth = CVPixelBufferGetWidth(pixelBuffer)
+        let bufferHeight = CVPixelBufferGetHeight(pixelBuffer)
+
         lock.lock()
-        guard let session, let config = configuration,
-              inFlightFrames < maxInFlightFrames else {
-            lock.unlock()
+        let currentConfig = configuration
+        let invalid = sessionInvalid
+        lock.unlock()
+        guard let currentConfig else { return }
+
+        // Dimensão real do buffer manda: se a câmera entrega outra
+        // dimensão que a anunciada (orientação/formato), recria a sessão
+        // nas dimensões reais em vez de descartar todos os frames.
+        if bufferWidth != currentConfig.width || bufferHeight != currentConfig.height {
+            var adapted = currentConfig
+            adapted.width = bufferWidth
+            adapted.height = bufferHeight
+            if recreateThrottled(adapted, reason:
+                "buffer real \(bufferWidth)x\(bufferHeight), encoder recriado") {
+                onConfigurationChanged?(adapted)
+            }
             return
         }
-        // Buffer com dimensão diferente da sessão (transição de formato)
-        // é descartado, nunca entregue ao VideoToolbox.
-        guard CVPixelBufferGetWidth(pixelBuffer) == config.width,
-              CVPixelBufferGetHeight(pixelBuffer) == config.height else {
+        if invalid {
+            _ = recreateThrottled(currentConfig, reason:
+                "sessão inválida, encoder recriado")
+            return
+        }
+
+        lock.lock()
+        guard let session, let config = configuration, !sessionInvalid,
+              config.width == bufferWidth, config.height == bufferHeight,
+              inFlightFrames < maxInFlightFrames else {
             lock.unlock()
             return
         }
@@ -161,7 +203,6 @@ final class VideoEncoder {
         // Segura o lock durante a submissão: stop()/configure() não podem
         // invalidar a sessão no meio de um EncodeFrame (use-after-invalidate
         // derrubava o app). A submissão é assíncrona e retorna rápido.
-        defer { lock.unlock() }
         var frameProperties: CFDictionary?
         if force {
             let properties: [String: Any] = [
@@ -178,15 +219,42 @@ final class VideoEncoder {
             sourceFrameRefcon: nil, infoFlagsOut: &infoFlags)
         if status != noErr {
             inFlightFrames = max(0, inFlightFrames - 1)
-            onError?("Falha ao codificar frame (erro \(status)).")
+            // -12903 (kVTInvalidSessionErr) e afins: marca morta; o
+            // próximo frame recria a sessão. Sem alerta modal repetido.
+            sessionInvalid = true
+            lock.unlock()
+            onDiagnostic?("encode falhou (erro \(status)), recriando encoder")
+            return
         }
+        lock.unlock()
+    }
+
+    /// Recria a sessão no máximo 1x/segundo (erro persistente não vira
+    /// loop de criação na fila de captura).
+    private func recreateThrottled(_ config: Configuration,
+                                   reason: String) -> Bool {
+        let now = Date()
+        lock.lock()
+        let allowed = now.timeIntervalSince(lastRecreateAttempt) >= 1.0
+        if allowed { lastRecreateAttempt = now }
+        lock.unlock()
+        guard allowed else { return false }
+        onDiagnostic?(reason)
+        return configure(config, forceRecreate: true)
     }
 
     func stop() {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        stopLocked()
+    }
+
+    private func stopLocked() {
         lock.lock()
         let old = session
         session = nil
         configuration = nil
+        sessionInvalid = false
         inFlightFrames = 0
         lock.unlock()
         if let old {
@@ -199,9 +267,21 @@ final class VideoEncoder {
 
     private static let compressionCallback: VTCompressionOutputCallback = {
         refcon, _, status, _, sampleBuffer in
-        guard let refcon, status == noErr, let sampleBuffer else { return }
+        guard let refcon else { return }
         let encoder = Unmanaged<VideoEncoder>.fromOpaque(refcon).takeUnretainedValue()
+        guard status == noErr, let sampleBuffer else {
+            encoder.handleEncodeFailure(status)
+            return
+        }
         encoder.handleEncoded(sampleBuffer)
+    }
+
+    private func handleEncodeFailure(_ status: OSStatus) {
+        lock.lock()
+        inFlightFrames = max(0, inFlightFrames - 1)
+        if status == -12903 { sessionInvalid = true }
+        lock.unlock()
+        onDiagnostic?("callback de encode falhou (erro \(status))")
     }
 
     private func handleEncoded(_ sampleBuffer: CMSampleBuffer) {
