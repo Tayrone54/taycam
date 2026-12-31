@@ -21,6 +21,10 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var batteryLevel: Float = -1
     @Published private(set) var thermalDescription = DeviceUtilities.thermalStateDescription
     @Published var blackScreenEnabled = false
+    /// Diagnóstico: etapa em que a sessão anterior parou (se fechou sozinha)
+    /// e log curto das etapas, visível na tela.
+    @Published private(set) var previousStage: String?
+    @Published private(set) var diagnosticLog: [String] = []
 
     let camera = CameraService()
     private let discovery = CapabilityDiscovery()
@@ -29,6 +33,7 @@ final class AppViewModel: ObservableObject {
     private let server = NetworkServer()
 
     private var handshakeDone = false
+    private var firstFrameLogged = false
     private var started = false
     private var metricsTimer: Timer?
     private var pendingPatch: CameraStatePatch?
@@ -91,6 +96,16 @@ final class AppViewModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        // Só mostra como "antes de fechar" se a sessão anterior parou no
+        // meio do handshake/streaming (fechamento limpo não é diagnóstico).
+        if let previous = Diagnostics.previousStage,
+           !previous.hasPrefix("desconectado"),
+           previous != "app aberto",
+           !previous.hasPrefix("câmera pronta") {
+            previousStage = previous
+        }
+        Diagnostics.stage("app aberto")
+        refreshDiagnostics()
         UIDevice.current.isBatteryMonitoringEnabled = true
         wireCallbacks()
         localIPAddress = DeviceUtilities.wifiIPAddress()
@@ -100,6 +115,8 @@ final class AppViewModel: ObservableObject {
             guard let self else { return }
             if granted {
                 self.setupCamera()
+                Diagnostics.stage("câmera pronta (\(self.state.width)x\(self.state.height) @ \(Int(self.state.fps)) fps)")
+                self.refreshDiagnostics()
             } else {
                 self.errorMessage = "Permissão de câmera negada. Ative em Ajustes > TayCam > Câmera."
             }
@@ -192,6 +209,15 @@ final class AppViewModel: ObservableObject {
         // Sanitiza valores que podem vir de COMMAND remoto: NaN/infinito
         // ou dimensões absurdas não podem derrubar o app (overflow, etc.).
         if !next.fps.isFinite || next.fps <= 0 { next.fps = 30 }
+        // Nenhum Double não-finito pode chegar ao JSONEncoder (derruba a
+        // codificação do STATE/HELLO_IOS) nem ao hardware.
+        if !next.zoom.isFinite { next.zoom = 1 }
+        if !next.lensPosition.isFinite { next.lensPosition = 0.5 }
+        if !next.iso.isFinite { next.iso = 100 }
+        if !next.shutterSeconds.isFinite || next.shutterSeconds <= 0 { next.shutterSeconds = 1.0 / 120.0 }
+        if !next.whiteBalanceTemperature.isFinite { next.whiteBalanceTemperature = 5200 }
+        if !next.whiteBalanceTint.isFinite { next.whiteBalanceTint = 0 }
+        if !next.torchLevel.isFinite { next.torchLevel = 0.5 }
         next.width = min(max(next.width, 16), 7680)
         next.height = min(max(next.height, 16), 4320)
         next.bitrateBps = min(max(next.bitrateBps, TayCamConstants.minBitrateBps),
@@ -256,6 +282,12 @@ final class AppViewModel: ObservableObject {
 
         next = camera.applyControls(next)
 
+        if next.microphoneEnabled,
+           AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            // COMMAND remoto não pode ligar o mic sem permissão do sistema.
+            next.microphoneEnabled = false
+            errorMessage = "Microfone sem permissão. Ligue o microfone uma vez na tela do iPhone para autorizar."
+        }
         if next.microphoneEnabled, !audio.isRunning {
             audio.start()
             if !audio.isRunning { next.microphoneEnabled = false }
@@ -436,6 +468,13 @@ final class AppViewModel: ObservableObject {
             self.bytesInInterval += frame.annexBData.count
             self.snapshotLock.unlock()
             guard snap.streaming, snap.handshakeDone else { return }
+            self.snapshotLock.lock()
+            let logFirstFrame = !self.firstFrameLogged
+            self.firstFrameLogged = true
+            self.snapshotLock.unlock()
+            if logFirstFrame {
+                Diagnostics.stage("primeiro frame codificado e enviado")
+            }
             if sendConfig {
                 let config = VideoConfigMessage(
                     codec: snap.codec, width: snap.width, height: snap.height,
@@ -502,8 +541,11 @@ final class AppViewModel: ObservableObject {
             connectionStatus = "Aguardando conexão (porta \(TayCamConstants.tcpPort))"
             localIPAddress = DeviceUtilities.wifiIPAddress()
         case .clientConnected:
+            Diagnostics.stage("computador conectou, aguardando HELLO")
+            refreshDiagnostics()
             isClientConnected = true
             handshakeDone = false
+            snapshotLock.lock(); firstFrameLogged = false; snapshotLock.unlock()
             connectionStatus = "Computador conectado, aguardando pareamento…"
             let timeout = DispatchWorkItem { [weak self] in
                 Task { @MainActor in
@@ -515,6 +557,8 @@ final class AppViewModel: ObservableObject {
             handshakeTimeoutWork = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: timeout)
         case .clientDisconnected(let reason):
+            Diagnostics.stage("desconectado: \(reason)")
+            refreshDiagnostics()
             isClientConnected = false
             handshakeDone = false
             transport = nil
@@ -547,24 +591,33 @@ final class AppViewModel: ObservableObject {
                 return
             }
             handshakeTimeoutWork?.cancel()
+            Diagnostics.stage("HELLO recebido, código aceito")
             handshakeDone = true
             transport = hello.transport
             connectionStatus = hello.transport == "usb"
                 ? "Conectado via USB" : "Conectado via Wi-Fi"
-            updateSnapshot(videoConfigPending: true)
             let reply = HelloIOS(protocolVersion: TayCamConstants.protocolVersion,
                                  appVersion: TayCamConstants.appVersion,
                                  device: DeviceUtilities.deviceInfo,
                                  capabilities: capabilities,
                                  state: state)
             server.send(type: .helloIOS, payload: JSONCoding.encode(reply))
+            Diagnostics.stage("HELLO_IOS enviado")
             if state.microphoneEnabled, let audioConfig = audio.configuration {
                 server.send(type: .audioConfig, payload: JSONCoding.encode(AudioConfigMessage(
                     encoding: "pcm_s16le", sampleRate: audioConfig.sampleRate,
                     channels: audioConfig.channels, bitsPerSample: 16)))
             }
-            // Agora sim cria o encoder (adiado da inicialização).
-            apply(patch: CameraStatePatch(), origin: "ios", broadcastState: false)
+            // Agora sim cria o encoder (adiado da inicialização). O snapshot
+            // de streaming só é liberado DEPOIS do encoder existir, para
+            // nenhum frame chegar a um encoder ainda não configurado.
+            let encoderReady = apply(patch: CameraStatePatch(), origin: "ios",
+                                     broadcastState: false)
+            Diagnostics.stage(encoderReady
+                ? "encoder criado, streaming liberado"
+                : "encoder falhou (erro na tela)")
+            refreshDiagnostics()
+            updateSnapshot(videoConfigPending: true)
             encoder.requestKeyframe()
         case .command:
             guard handshakeDone else {
@@ -577,8 +630,11 @@ final class AppViewModel: ObservableObject {
                     code: "internal", message: "COMMAND inválido.", commandId: nil)))
                 return
             }
+            Diagnostics.stage("COMMAND recebido")
             let accepted = apply(patch: command.patch, origin: command.origin,
                                  commandId: command.commandId)
+            Diagnostics.stage(accepted ? "COMMAND aplicado" : "COMMAND recusado")
+            refreshDiagnostics()
             if !accepted {
                 server.send(type: .ack, payload: JSONCoding.encode(AckMessage(
                     commandId: command.commandId, revision: state.revision, accepted: false)))
@@ -604,6 +660,10 @@ final class AppViewModel: ObservableObject {
         server.disconnectClient(reason: message)
     }
 
+    private func refreshDiagnostics() {
+        diagnosticLog = Diagnostics.logLines
+    }
+
     // MARK: - Métricas
 
     private func startMetricsTimer() {
@@ -623,6 +683,7 @@ final class AppViewModel: ObservableObject {
                 self.batteryLevel = UIDevice.current.batteryLevel
                 self.thermalDescription = DeviceUtilities.thermalStateDescription
                 self.localIPAddress = DeviceUtilities.wifiIPAddress()
+                self.refreshDiagnostics()
             }
         }
     }

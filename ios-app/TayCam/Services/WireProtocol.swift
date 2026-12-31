@@ -113,8 +113,14 @@ enum WireProtocol {
         guard buffer.count >= total else { return nil }
         let sequence = readBigEndian(UInt64.self, bytes, at: 16)
         let pts = Int64(bitPattern: readBigEndian(UInt64.self, bytes, at: 24))
-        let payload = buffer.subdata(in: headerLength..<total)
-        buffer.removeFirst(total)
+        // NUNCA usar subdata(in:)/removeFirst aqui: removeFirst avança o
+        // startIndex do Data, e no frame seguinte subdata(in: 32..<total)
+        // fica fora do intervalo válido e derruba o app (era o crash logo
+        // após conectar: o 1º frame, HELLO_WINDOWS, passava; o 2º,
+        // REQUEST_KEYFRAME/PING, fechava o app). dropFirst/prefix são
+        // relativos ao início lógico e Data(...) rebasa os índices.
+        let payload = Data(buffer.dropFirst(headerLength).prefix(Int(payloadLength)))
+        buffer = Data(buffer.dropFirst(total))
         return WireFrame(type: type, flags: flags, sequence: sequence,
                          ptsMicroseconds: pts, payload: payload)
     }
@@ -138,7 +144,14 @@ enum JSONCoding {
     static func encode<T: Encodable>(_ value: T) -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return (try? encoder.encode(value)) ?? Data("{}".utf8)
+        do {
+            return try encoder.encode(value)
+        } catch {
+            // NaN/Infinity num Double derruba o JSONEncoder; os modelos são
+            // sanitizados antes, e aqui registramos em vez de falhar calado.
+            Diagnostics.stage("erro ao codificar JSON: \(error.localizedDescription)")
+            return Data("{}".utf8)
+        }
     }
 
     static func decode<T: Decodable>(_ type: T.Type, from data: Data) -> T? {

@@ -46,7 +46,11 @@ final class AudioService {
         self.converter = converter
         configuration = Configuration(sampleRate: 48_000, channels: channels)
         input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+        // format nil = formato de hardware do nó. Passar um formato que
+        // diverge do hardware levanta NSException no installTap e fecha
+        // o app; o conversor é (re)criado a partir do formato real do
+        // buffer em convert().
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
             self?.convert(buffer, outputFormat: outputFormat)
         }
         engine.prepare()
@@ -69,6 +73,9 @@ final class AudioService {
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, outputFormat: AVAudioFormat) {
+        if converter == nil || converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: outputFormat)
+        }
         guard let converter else { return }
         let ratio = outputFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64

@@ -12,7 +12,7 @@ struct ContentView: View {
                     statusBar
                     ControlsView()
                 }
-                .navigationTitle("TayCam")
+                .navigationTitle("TayCam v\(TayCamConstants.appVersion)")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -83,6 +83,7 @@ struct ContentView: View {
                 metric("Térmica", viewModel.thermalDescription)
             }
             pairingRow
+            diagnosticsRow
         }
         .padding(12)
         .background(Color(.secondarySystemBackground))
@@ -111,6 +112,25 @@ struct ContentView: View {
             Spacer()
             Button("Novo código") { viewModel.regeneratePairingCode() }
                 .buttonStyle(.bordered)
+        }
+    }
+
+    /// Diagnóstico visível: se o app fechou sozinho, a última etapa da
+    /// sessão anterior e as linhas recentes do log aparecem aqui.
+    private var diagnosticsRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let previous = viewModel.previousStage {
+                Text("Última etapa antes de fechar: \(previous)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
+            ForEach(Array(viewModel.diagnosticLog.suffix(4).enumerated()),
+                    id: \.offset) { _, line in
+                Text(line)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
     }
 

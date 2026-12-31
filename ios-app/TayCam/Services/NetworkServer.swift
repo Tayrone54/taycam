@@ -75,13 +75,17 @@ final class NetworkServer {
     }
 
     func stop() {
-        connection?.cancel()
-        connection = nil
-        listener?.cancel()
-        listener = nil
-        isClientConnected = false
-        receiveBuffer.removeAll()
-        pendingVideoFrames = 0
+        // Todo o estado vive na fila de rede; stop() pode vir da main.
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.connection?.cancel()
+            self.connection = nil
+            self.listener?.cancel()
+            self.listener = nil
+            self.isClientConnected = false
+            self.receiveBuffer.removeAll()
+            self.pendingVideoFrames = 0
+        }
     }
 
     func disconnectClient(reason: String) {
@@ -191,6 +195,12 @@ final class NetworkServer {
     }
 
     private func drainFrames() {
+        // Buffer sem frame completo acima do teto = protocolo quebrado;
+        // fecha em vez de acumular memória sem limite.
+        if receiveBuffer.count > TayCamConstants.maxPayloadLength + WireProtocol.headerLength {
+            closeConnection(reason: "Frame recebido acima do limite do protocolo.")
+            return
+        }
         do {
             while let frame = try WireProtocol.decode(from: &receiveBuffer) {
                 onEvent?(.frame(frame))

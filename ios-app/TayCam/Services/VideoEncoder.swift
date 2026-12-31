@@ -26,6 +26,11 @@ final class VideoEncoder {
     private let lock = NSLock()
     private var forceKeyframe = true
     private var lastParameterSets: [Data] = []
+    /// Frames submetidos aguardando callback; acima do teto, descarta em
+    /// vez de deixar a fila do VideoToolbox crescer até o sistema matar
+    /// o app por memória (jetsam fecha o app sem crash log claro).
+    private var inFlightFrames = 0
+    private let maxInFlightFrames = 4
 
     var onEncodedFrame: ((EncodedFrame) -> Void)?
     var onError: ((String) -> Void)?
@@ -43,7 +48,10 @@ final class VideoEncoder {
             onError?("Configuração de encoder inválida (\(config.width)x\(config.height) @ \(config.fps) fps).")
             return false
         }
-        if configuration == config, session != nil { return true }
+        lock.lock()
+        let alreadyConfigured = configuration == config && session != nil
+        lock.unlock()
+        if alreadyConfigured { return true }
         stop()
         let codecType: CMVideoCodecType = config.codec == .hevc
             ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264
@@ -68,11 +76,21 @@ final class VideoEncoder {
             onError?("Codec \(config.codec.rawValue) indisponível neste aparelho (erro \(status)).")
             return false
         }
+        applyProperties(config, to: created)
+        let prepareStatus = VTCompressionSessionPrepareToEncodeFrames(created)
+        guard prepareStatus == noErr else {
+            VTCompressionSessionInvalidate(created)
+            onError?("Encoder não preparou (erro \(prepareStatus)).")
+            return false
+        }
+        // Só publica a sessão depois de pronta: encode() nunca enxerga
+        // uma sessão pela metade.
+        lock.lock()
         session = created
         configuration = config
-        applyProperties(config, to: created)
-        VTCompressionSessionPrepareToEncodeFrames(created)
-        lock.lock(); forceKeyframe = true; lock.unlock()
+        forceKeyframe = true
+        inFlightFrames = 0
+        lock.unlock()
         return true
     }
 
@@ -120,14 +138,30 @@ final class VideoEncoder {
     }
 
     func encode(sampleBuffer: CMSampleBuffer) {
-        guard let session,
-              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard pts.isValid, CMTimeGetSeconds(pts).isFinite else { return }
         let duration = CMSampleBufferGetDuration(sampleBuffer)
         lock.lock()
+        guard let session, let config = configuration,
+              inFlightFrames < maxInFlightFrames else {
+            lock.unlock()
+            return
+        }
+        // Buffer com dimensão diferente da sessão (transição de formato)
+        // é descartado, nunca entregue ao VideoToolbox.
+        guard CVPixelBufferGetWidth(pixelBuffer) == config.width,
+              CVPixelBufferGetHeight(pixelBuffer) == config.height else {
+            lock.unlock()
+            return
+        }
         let force = forceKeyframe
         forceKeyframe = false
-        lock.unlock()
+        inFlightFrames += 1
+        // Segura o lock durante a submissão: stop()/configure() não podem
+        // invalidar a sessão no meio de um EncodeFrame (use-after-invalidate
+        // derrubava o app). A submissão é assíncrona e retorna rápido.
+        defer { lock.unlock() }
         var frameProperties: CFDictionary?
         if force {
             let properties: [String: Any] = [
@@ -143,17 +177,22 @@ final class VideoEncoder {
             frameProperties: frameProperties,
             sourceFrameRefcon: nil, infoFlagsOut: &infoFlags)
         if status != noErr {
+            inFlightFrames = max(0, inFlightFrames - 1)
             onError?("Falha ao codificar frame (erro \(status)).")
         }
     }
 
     func stop() {
-        if let session {
-            VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
-            VTCompressionSessionInvalidate(session)
-        }
+        lock.lock()
+        let old = session
         session = nil
         configuration = nil
+        inFlightFrames = 0
+        lock.unlock()
+        if let old {
+            VTCompressionSessionCompleteFrames(old, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(old)
+        }
     }
 
     // MARK: - Callback do VideoToolbox
@@ -166,12 +205,19 @@ final class VideoEncoder {
     }
 
     private func handleEncoded(_ sampleBuffer: CMSampleBuffer) {
-        guard let config = configuration,
+        lock.lock()
+        inFlightFrames = max(0, inFlightFrames - 1)
+        let config = configuration
+        lock.unlock()
+        guard let config,
               let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
               let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
         let isKeyframe = Self.isKeyframe(sampleBuffer)
         let parameterSets = Self.parameterSets(from: formatDescription, codec: config.codec)
+        lock.lock()
         if !parameterSets.isEmpty { lastParameterSets = parameterSets }
+        let cachedSets = lastParameterSets
+        lock.unlock()
         guard let avccData = Self.copyData(from: dataBuffer) else { return }
         var annexB = Data()
         if isKeyframe {
@@ -182,9 +228,12 @@ final class VideoEncoder {
         }
         annexB.append(Self.convertAVCCToAnnexB(avccData))
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let ptsMicroseconds = Int64((CMTimeGetSeconds(pts) * 1_000_000).rounded())
+        let ptsSeconds = CMTimeGetSeconds(pts)
+        // Int64(NaN) é trap: PTS inválido vira 0, nunca crash.
+        let ptsMicroseconds = ptsSeconds.isFinite
+            ? Int64((ptsSeconds * 1_000_000).rounded()) : 0
         onEncodedFrame?(EncodedFrame(annexBData: annexB,
-                                     parameterSets: parameterSets.isEmpty ? lastParameterSets : parameterSets,
+                                     parameterSets: parameterSets.isEmpty ? cachedSets : parameterSets,
                                      isKeyframe: isKeyframe,
                                      ptsMicroseconds: ptsMicroseconds))
     }
@@ -221,7 +270,7 @@ final class VideoEncoder {
                     description, parameterSetIndex: index,
                     parameterSetPointerOut: &setPointer, parameterSetSizeOut: &setSize,
                     parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr,
-                   let setPointer {
+                   let setPointer, setSize > 0 {
                     sets.append(Data(bytes: setPointer, count: setSize))
                 }
             }
@@ -241,7 +290,7 @@ final class VideoEncoder {
                     description, parameterSetIndex: index,
                     parameterSetPointerOut: &setPointer, parameterSetSizeOut: &setSize,
                     parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr,
-                   let setPointer {
+                   let setPointer, setSize > 0 {
                     sets.append(Data(bytes: setPointer, count: setSize))
                 }
             }
@@ -274,7 +323,7 @@ final class VideoEncoder {
             offset += 4
             guard length > 0, offset + length <= data.count else { break }
             output.append(contentsOf: [0, 0, 0, 1])
-            output.append(data.subdata(in: offset..<(offset + length)))
+            output.append(Data(data.dropFirst(offset).prefix(length)))
             offset += length
         }
         return output

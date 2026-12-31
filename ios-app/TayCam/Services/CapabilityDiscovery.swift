@@ -38,10 +38,10 @@ final class CapabilityDiscovery {
                     id: formatId,
                     width: Int(dimensions.width),
                     height: Int(dimensions.height),
-                    minFps: minFps,
-                    maxFps: maxFps,
+                    minFps: Self.finite(minFps),
+                    maxFps: Self.finite(maxFps),
                     hdrSupported: format.isVideoHDRSupported,
-                    fieldOfView: Double(format.videoFieldOfView),
+                    fieldOfView: Self.finite(Double(format.videoFieldOfView)),
                     pixelFormat: pixelFormat))
             }
             guard !formats.isEmpty else { continue }
@@ -51,10 +51,10 @@ final class CapabilityDiscovery {
                 position: Self.positionString(device.position),
                 kind: Self.kindString(device.deviceType, position: device.position),
                 hasTorch: device.hasTorch,
-                minZoom: Double(device.minAvailableVideoZoomFactor),
-                maxZoom: Double(device.maxAvailableVideoZoomFactor),
-                minISO: Double(device.activeFormat.minISO),
-                maxISO: Double(device.activeFormat.maxISO),
+                minZoom: Self.finite(Double(device.minAvailableVideoZoomFactor)),
+                maxZoom: Self.finite(Double(device.maxAvailableVideoZoomFactor)),
+                minISO: Self.finite(Double(device.activeFormat.minISO)),
+                maxISO: Self.finite(Double(device.activeFormat.maxISO)),
                 minExposureSeconds: Self.finiteSeconds(device.activeFormat.minExposureDuration),
                 maxExposureSeconds: Self.finiteSeconds(device.activeFormat.maxExposureDuration),
                 supportsFocusLock: device.isFocusModeSupported(.locked),
@@ -80,6 +80,11 @@ final class CapabilityDiscovery {
             return rank($0) < rank($1)
         }
         return Capabilities(lenses: lenses)
+    }
+
+    /// Double não-finito derruba o JSONEncoder do HELLO_IOS; vira 0.
+    private static func finite(_ value: Double) -> Double {
+        value.isFinite ? value : 0
     }
 
     private static func finiteSeconds(_ time: CMTime) -> Double {
