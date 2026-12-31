@@ -123,6 +123,17 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    /// App voltou ao primeiro plano: o listener pode ter morrido em
+    /// background (DefunctConnection) e a sessão de câmera pode ter sido
+    /// interrompida. Garante os dois de pé sem reabrir o app.
+    func ensureRunning() {
+        guard started else { start(); return }
+        localIPAddress = DeviceUtilities.wifiIPAddress()
+        server.ensureRunning()
+        camera.start()
+        refreshDiagnostics()
+    }
+
     func stop() {
         metricsTimer?.invalidate()
         server.stop()
@@ -537,9 +548,20 @@ final class AppViewModel: ObservableObject {
 
     private func handleServerEvent(_ event: NetworkServer.Event) {
         switch event {
-        case .listening:
-            connectionStatus = "Aguardando conexão (porta \(TayCamConstants.tcpPort))"
+        case .listening(let bonjourEnabled):
+            connectionStatus = bonjourEnabled
+                ? "Aguardando conexão (porta \(TayCamConstants.tcpPort))"
+                : "Aguardando conexão por IP (porta \(TayCamConstants.tcpPort))"
             localIPAddress = DeviceUtilities.wifiIPAddress()
+            refreshDiagnostics()
+        case .restarting(let message):
+            // Falha transitória do listener: sem alerta modal, o servidor
+            // volta sozinho em segundos e o preview continua.
+            if !isClientConnected { connectionStatus = message }
+            refreshDiagnostics()
+        case .waiting(let message):
+            if !isClientConnected { connectionStatus = message }
+            refreshDiagnostics()
         case .clientConnected:
             Diagnostics.stage("computador conectou, aguardando HELLO")
             refreshDiagnostics()
@@ -562,12 +584,11 @@ final class AppViewModel: ObservableObject {
             isClientConnected = false
             handshakeDone = false
             transport = nil
-            connectionStatus = "Aguardando conexão"
+            // Desconexão do PC não é erro: listener segue de pé aguardando
+            // reconexão, sem alerta modal.
+            connectionStatus = "Aguardando conexão (porta \(TayCamConstants.tcpPort))"
+            localIPAddress = DeviceUtilities.wifiIPAddress()
             updateSnapshot(videoConfigPending: false)
-            if !reason.isEmpty { errorMessage = nil }
-        case .failed(let message):
-            errorMessage = message
-            connectionStatus = "Erro de rede"
         case .frame(let frame):
             handleFrame(frame)
         }

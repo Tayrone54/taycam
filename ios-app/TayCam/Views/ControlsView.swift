@@ -18,14 +18,14 @@ struct ControlsView: View {
 
     private var lensSection: some View {
         Section("Câmera") {
-            Picker("Lente", selection: binding(
+            menuPicker("Lente", selection: binding(
                 get: { viewModel.state.lensId },
                 set: { viewModel.apply(patch: CameraStatePatch(lensId: $0), origin: "ios") })) {
                 ForEach(viewModel.capabilities.lenses) { lens in
                     Text(lens.name).tag(lens.id)
                 }
             }
-            Picker("Resolução", selection: binding(
+            menuPicker("Resolução", selection: binding(
                 get: { "\(viewModel.state.width)x\(viewModel.state.height)" },
                 set: { value in
                     let parts = value.split(separator: "x").compactMap { Int($0) }
@@ -39,14 +39,14 @@ struct ControlsView: View {
                         .tag("\(option.width)x\(option.height)")
                 }
             }
-            Picker("FPS", selection: binding(
+            menuPicker("FPS", selection: binding(
                 get: { viewModel.state.fps },
                 set: { viewModel.apply(patch: CameraStatePatch(fps: $0), origin: "ios") })) {
                 ForEach(viewModel.fpsOptions, id: \.self) { fps in
                     Text("\(Int(fps)) fps").tag(fps)
                 }
             }
-            Picker("Codec", selection: binding(
+            menuPicker("Codec", selection: binding(
                 get: { viewModel.state.codec },
                 set: { viewModel.apply(patch: CameraStatePatch(codec: $0), origin: "ios") })) {
                 Text("H.264 (compatível)").tag(VideoCodec.h264)
@@ -79,7 +79,7 @@ struct ControlsView: View {
                     viewModel.applyContinuous(patch: CameraStatePatch(zoom: zoom))
                 }
             }
-            Picker("Estabilização", selection: binding(
+            menuPicker("Estabilização", selection: binding(
                 get: { viewModel.state.stabilization },
                 set: { viewModel.apply(patch: CameraStatePatch(stabilization: $0), origin: "ios") })) {
                 Text("Desligada").tag(StabilizationMode.off)
@@ -102,7 +102,7 @@ struct ControlsView: View {
 
     private var manualSection: some View {
         Section("Manual") {
-            Picker("Foco", selection: binding(
+            menuPicker("Foco", selection: binding(
                 get: { viewModel.state.focusMode },
                 set: { viewModel.apply(patch: CameraStatePatch(focusMode: $0), origin: "ios") })) {
                 Text("Automático").tag(FocusMode.auto)
@@ -115,7 +115,7 @@ struct ControlsView: View {
                     viewModel.applyContinuous(patch: CameraStatePatch(lensPosition: position))
                 }
             }
-            Picker("Exposição", selection: binding(
+            menuPicker("Exposição", selection: binding(
                 get: { viewModel.state.exposureMode },
                 set: { viewModel.apply(patch: CameraStatePatch(exposureMode: $0), origin: "ios") })) {
                 Text("Automática").tag(ExposureMode.auto)
@@ -134,7 +134,7 @@ struct ControlsView: View {
                         shutterSeconds: milliseconds / 1000))
                 }
             }
-            Picker("Balanço de branco", selection: binding(
+            menuPicker("Balanço de branco", selection: binding(
                 get: { viewModel.state.whiteBalanceMode },
                 set: { viewModel.apply(patch: CameraStatePatch(whiteBalanceMode: $0), origin: "ios") })) {
                 Text("Automático").tag(WhiteBalanceMode.auto)
@@ -157,7 +157,7 @@ struct ControlsView: View {
 
     private var outputSection: some View {
         Section("Saída") {
-            Picker("Rotação", selection: binding(
+            menuPicker("Rotação", selection: binding(
                 get: { viewModel.state.rotationDegrees },
                 set: { viewModel.apply(patch: CameraStatePatch(rotationDegrees: $0), origin: "ios") })) {
                 Text("0°").tag(0)
@@ -179,6 +179,21 @@ struct ControlsView: View {
         case (1920, 1080): return "1080p (1920×1080)"
         case (1280, 720): return "720p (1280×720)"
         default: return "\(width)×\(height)"
+        }
+    }
+
+
+    /// Picker com título em cima e valor em largura total: o valor
+    /// selecionado (resolução, codec, lente) nunca trunca com "...".
+    private func menuPicker<Value: Hashable, Content: View>(
+        _ title: String, selection: Binding<Value>,
+        @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Picker(title, selection: selection, content: content)
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

@@ -30,7 +30,7 @@ struct ContentView: View {
         }
         .onAppear { viewModel.start() }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { viewModel.start() }
+            if phase == .active { viewModel.ensureRunning() }
         }
         .alert("TayCam", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
@@ -66,6 +66,8 @@ struct ContentView: View {
                     .frame(width: 10, height: 10)
                 Text(viewModel.connectionStatus)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                 Spacer()
                 if let transport = viewModel.transport {
                     Text(transport == "usb" ? "USB" : "Wi-Fi")
@@ -90,26 +92,37 @@ struct ContentView: View {
     }
 
     private var pairingRow: some View {
-        HStack(spacing: 12) {
-            if let qr = DeviceUtilities.qrCodeImage(for: viewModel.pairingURI, size: 240) {
-                Image(uiImage: qr)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 72, height: 72)
-                    .background(Color.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+        // IP e código NUNCA truncam: botão em linha própria e fontes que
+        // encolhem em vez de cortar com "...".
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                if let qr = DeviceUtilities.qrCodeImage(for: viewModel.pairingURI, size: 240) {
+                    Image(uiImage: qr)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 72, height: 72)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("IP: \(viewModel.localIPAddress ?? "sem Wi-Fi"):\(TayCamConstants.tcpPort)")
+                        .font(.subheadline.monospaced())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .allowsTightening(true)
+                    Text("Código: \(viewModel.pairingCode)")
+                        .font(.title2.weight(.bold).monospaced())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .allowsTightening(true)
+                    Text("No Windows, escaneie o QR ou digite IP + código. "
+                         + "Via USB o IP não é necessário.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("IP: \(viewModel.localIPAddress ?? "sem Wi-Fi"):\(TayCamConstants.tcpPort)")
-                    .font(.subheadline.monospacedDigit())
-                Text("Código: \(viewModel.pairingCode)")
-                    .font(.title3.weight(.bold).monospacedDigit())
-                Text("No Windows, escaneie o QR ou digite IP + código. "
-                     + "Via USB o IP não é necessário.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
             Button("Novo código") { viewModel.regeneratePairingCode() }
                 .buttonStyle(.bordered)
         }
@@ -129,7 +142,8 @@ struct ContentView: View {
                 Text(line)
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -137,7 +151,9 @@ struct ContentView: View {
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.caption2).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.7)
             Text(value).font(.caption.weight(.semibold).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
