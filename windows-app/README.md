@@ -154,3 +154,7 @@ A fila de decode é limitada a 3 frames: atrasou, descarta e pede keyframe
 em vez de acumular atraso. Com a câmera virtual registrada e o toggle
 ligado, o mesmo frame decodificado também é publicado em NV12 para o
 filtro DirectShow, sem fila e sem prejudicar o preview.
+
+Diagnóstico da câmera virtual: o filtro grava
+`%LOCALAPPDATA%\TayCam\virtual-camera.log` (formato negociado, allocator,
+falhas de entrega). Se o OBS mostrar verde/preto, esse log diz onde parou.
