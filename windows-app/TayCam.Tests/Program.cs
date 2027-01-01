@@ -288,7 +288,7 @@ static byte[] BuildMdnsResponse()
         SharedFrameLayout.MappingName == @"Local\TayCam.SharedFrame.v1"
         && SharedFrameLayout.FrameReadyEventName == @"Local\TayCam.FrameReady.v1"
         && SharedFrameLayout.FilterClsid == "{A122330F-26AD-472E-AA99-F0A54699F7D5}"
-        && SharedFrameLayout.FilterFriendlyName == "TayCam");
+        && SharedFrameLayout.FilterFriendlyName == "TCam");
     Check("shared: tamanhos válidos/inválidos",
         SharedFrameLayout.IsValidSize(3840, 2160)
         && SharedFrameLayout.IsValidSize(1280, 720)

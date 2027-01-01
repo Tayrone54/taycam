@@ -63,7 +63,7 @@ public static class VirtualCameraRegistration
     // passa a apontar para a nova; aplicativos já abertos seguem com a
     // antiga até serem reabertos.
     public static string InstalledDllPath =>
-        Path.Combine(InstalledDllDirectory, "TayCamVirtualCamera-v0.1.1.dll");
+        Path.Combine(InstalledDllDirectory, "TayCamVirtualCamera-v0.1.2.dll");
 
     private static string LegacyDllPath =>
         Path.Combine(InstalledDllDirectory, "TayCamVirtualCamera.dll");
@@ -92,7 +92,7 @@ public static class VirtualCameraRegistration
         {
             return new VirtualCameraStatusInfo(
                 VirtualCameraRegistrationState.NotRegistered,
-                "A câmera \"TayCam\" ainda não está registrada no Windows. " +
+                "A câmera \"TCam\" ainda não está registrada no Windows. " +
                 "Clique em \"Registrar Câmera Virtual\" (pede confirmação " +
                 "de administrador uma vez) ou use o Modo Zero-Admin.");
         }
@@ -103,7 +103,7 @@ public static class VirtualCameraRegistration
                 VirtualCameraRegistrationState.NeedsRepair,
                 "A câmera registrada é de uma versão anterior " +
                 $"({dllPath}). Feche o OBS/Discord/navegador que estejam " +
-                "usando a TayCam e clique em \"Registrar Câmera Virtual\" " +
+                "usando a TCam e clique em \"Registrar Câmera Virtual\" " +
                 "para atualizar a DLL.");
         }
         if (!File.Exists(dllPath))
@@ -136,7 +136,7 @@ public static class VirtualCameraRegistration
 
         return new VirtualCameraStatusInfo(
             VirtualCameraRegistrationState.Registered,
-            $"\"TayCam\" registrada ({dllPath}). Escolha TayCam como câmera " +
+            $"\"TCam\" registrada ({dllPath}). Escolha TCam como câmera " +
             "no Discord/Zoom/Meet/Chrome/Edge/Teams/OBS.");
     }
 
@@ -154,7 +154,7 @@ public static class VirtualCameraRegistration
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exePath))
             return new VirtualCameraActionResult(false,
-                "Não consegui localizar o executável do TayCam para relançar " +
+                "Não consegui localizar o executável do TCam para relançar " +
                 $"elevado e {verb} a câmera virtual.");
         try
         {
@@ -202,7 +202,7 @@ public static class VirtualCameraRegistration
             {
                 return new VirtualCameraActionResult(true,
                     message ?? (argument == RegisterArgument
-                        ? "Câmera virtual \"TayCam\" registrada."
+                        ? "Câmera virtual \"TCam\" registrada."
                         : "Câmera virtual desregistrada e arquivos removidos."));
             }
             return new VirtualCameraActionResult(false,
@@ -262,10 +262,10 @@ public static class VirtualCameraRegistration
         if (status.State != VirtualCameraRegistrationState.Registered)
             return (3, "O registro terminou, mas a conferência falhou: " +
                        status.Detail);
-        return (0, "Câmera virtual \"TayCam\" registrada. Escolha TayCam " +
+        return (0, "Câmera virtual \"TCam\" registrada. Escolha TCam " +
                    "como câmera no Discord/Zoom/Meet/Chrome/Edge/Teams/OBS. " +
                    "Se o OBS (ou outro aplicativo) já estava aberto usando " +
-                   "a TayCam, feche e reabra para carregar a DLL nova.");
+                   "a TCam, feche e reabra para carregar a DLL nova.");
     }
 
     private static (int ExitCode, string Message) UnregisterElevated()
@@ -310,7 +310,7 @@ public static class VirtualCameraRegistration
             problems.Add(
                 "não consegui apagar " + InstalledDllDirectory +
                 $" ({ex.Message}). Feche o OBS e os aplicativos que usam " +
-                "a câmera TayCam (Discord, Zoom, Meet, navegador) e " +
+                "a câmera TCam (Discord, Zoom, Meet, navegador) e " +
                 "desregistre de novo para limpar os arquivos.");
         }
 

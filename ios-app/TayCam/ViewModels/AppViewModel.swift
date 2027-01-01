@@ -118,7 +118,7 @@ final class AppViewModel: ObservableObject {
                 Diagnostics.stage("câmera pronta (\(self.state.width)x\(self.state.height) @ \(Int(self.state.fps)) fps)")
                 self.refreshDiagnostics()
             } else {
-                self.errorMessage = "Permissão de câmera negada. Ative em Ajustes > TayCam > Câmera."
+                self.errorMessage = "Permissão de câmera negada. Ative em Ajustes > TCam > Câmera."
             }
         }
     }
@@ -206,7 +206,7 @@ final class AppViewModel: ObservableObject {
             }
         }
         errorMessage = "Não foi possível iniciar a câmera neste aparelho. "
-            + "Feche outros apps que usam a câmera e reabra o TayCam."
+            + "Feche outros apps que usam a câmera e reabra o TCam."
     }
 
     // MARK: - Aplicação de estado (caminho único local/remoto)
@@ -451,7 +451,7 @@ final class AppViewModel: ObservableObject {
                 }
             }
         default:
-            errorMessage = "Permissão de microfone negada. Ative em Ajustes > TayCam > Microfone."
+            errorMessage = "Permissão de microfone negada. Ative em Ajustes > TCam > Microfone."
         }
     }
 

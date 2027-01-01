@@ -20,12 +20,12 @@ public partial class MainWindow : Window
 
         _trayIcon = new WinForms.NotifyIcon
         {
-            Text = "TayCam v0.1.1",
-            Icon = System.Drawing.SystemIcons.Application,
+            Text = "TCam v0.1.2",
+            Icon = LoadTrayIcon(),
             Visible = true,
         };
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("Abrir TayCam", null, (_, _) => ShowFromTray());
+        menu.Items.Add("Abrir TCam", null, (_, _) => ShowFromTray());
         menu.Items.Add("Sair", null, (_, _) =>
         {
             _reallyClose = true;
@@ -53,6 +53,26 @@ public partial class MainWindow : Window
             _cleanCaptureWindow?.Close();
             _viewModel.Dispose();
         };
+    }
+
+    private static System.Drawing.Icon LoadTrayIcon()
+    {
+        // Ícone da bandeja = ícone do próprio .exe (logo TCam embutida
+        // via ApplicationIcon); fallback para o ícone padrão do sistema.
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+                if (icon is not null) return icon;
+            }
+        }
+        catch
+        {
+            // Sem ícone extraível, usa o padrão abaixo.
+        }
+        return System.Drawing.SystemIcons.Application;
     }
 
     private void ShowFromTray()

@@ -99,7 +99,7 @@ public static class UsbmuxdClient
             {
                 throw new IOException(
                     $"O serviço USB da Apple recusou a conexão com o iPhone (código {result}). " +
-                    "Desbloqueie o iPhone, toque em Confiar neste computador e confira se o TayCam está aberto.");
+                    "Desbloqueie o iPhone, toque em Confiar neste computador e confira se o TCam está aberto.");
             }
             tcp.NoDelay = true;
             return tcp;

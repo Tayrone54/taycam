@@ -19,7 +19,7 @@ public static class SharedFrameLayout
 
     /// <summary>CLSID do filtro DirectShow "TayCam" (o mesmo no C++ e no registro).</summary>
     public const string FilterClsid = "{A122330F-26AD-472E-AA99-F0A54699F7D5}";
-    public const string FilterFriendlyName = "TayCam";
+    public const string FilterFriendlyName = "TCam";
 
     public const uint Magic = 0x46534354; // 'TCSF' little-endian
     public const uint Version = 1;

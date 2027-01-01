@@ -38,7 +38,7 @@ final class NetworkServer {
 
     // Ciclo de vida do listener (todo o estado vive em `queue`).
     private var desiredRunning = false
-    private var deviceName = "TayCam"
+    private var deviceName = "TCam"
     private var bonjourEnabled = true
     private var listenerReady = false
     private var listenerStartedAt = Date.distantPast
@@ -156,7 +156,7 @@ final class NetworkServer {
                 // senão o anúncio falha em aparelhos com nome longo.
                 var serviceName = deviceName.replacingOccurrences(of: ".", with: " ")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                if serviceName.isEmpty { serviceName = "TayCam" }
+                if serviceName.isEmpty { serviceName = "TCam" }
                 while serviceName.utf8.count > 63 { serviceName.removeLast() }
                 newListener.service = NWListener.Service(
                     name: serviceName, type: TayCamConstants.bonjourServiceType,
@@ -301,7 +301,7 @@ final class NetworkServer {
                 newConnection.start(queue: self.queue)
                 let payload = JSONCoding.encode(ErrorMessage(
                     code: "busy",
-                    message: "Já existe um computador conectado ao TayCam.",
+                    message: "Já existe um computador conectado ao TCam.",
                     commandId: nil))
                 let frame = WireProtocol.encode(type: .error, sequence: 0, payload: payload)
                 newConnection.send(content: frame, completion: .contentProcessed { _ in

@@ -338,7 +338,7 @@ void GenerateWaitingFrameNv12(uint8_t* dst, uint32_t width, uint32_t height) {
     const uint32_t titleScale = std::max(2u, width / 160);
     const uint32_t subtitleScale = std::max(1u, width / 320);
     const int32_t centerY = static_cast<int32_t>(height) / 2;
-    DrawTextCenteredY(dst, width, height, "TAYCAM", titleScale,
+    DrawTextCenteredY(dst, width, height, "TCAM", titleScale,
                       centerY - static_cast<int32_t>(8 * subtitleScale), 235);
     DrawTextCenteredY(dst, width, height, "AGUARDANDO IPHONE", subtitleScale,
                       centerY + static_cast<int32_t>(8 * titleScale), 180);

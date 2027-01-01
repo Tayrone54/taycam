@@ -1,8 +1,8 @@
-# TayCam Windows (Etapas 3–4)
+# TCam Windows (Etapas 3–4)
 
 Programa desktop que conecta no iPhone (Wi-Fi ou USB), mostra o preview,
 sincroniza todos os controles da câmera, toca o áudio do microfone
-localmente e entrega o vídeo como **câmera virtual "TayCam"** (DirectShow)
+localmente e entrega o vídeo como **câmera virtual "TCam"** (DirectShow)
 para Discord/Zoom/Meet/Chrome/Edge/Teams/OBS — ou, sem registrar nada,
 pela **janela de captura limpa** do Modo Zero-Admin. Guia de uso completo:
 [../docs/usar-windows.md](../docs/usar-windows.md).
@@ -11,7 +11,7 @@ pela **janela de captura limpa** do Modo Zero-Admin. Guia de uso completo:
 
 | Projeto | O que é |
 |---|---|
-| `TayCam.Core` | Protocolo TayCam v1, sessão, descoberta mDNS, cliente usbmuxd, perfis, layout da memória compartilhada + transformação NV12. Sem WPF; roda/testa em qualquer SO. |
+| `TayCam.Core` | Protocolo TCam v1, sessão, descoberta mDNS, cliente usbmuxd, perfis, layout da memória compartilhada + transformação NV12. Sem WPF; roda/testa em qualquer SO. |
 | `TayCam.Windows` | App WPF .NET 8 (tema escuro), decoder FFmpeg com hardware, áudio waveOut, bandeja, publicador de frames NV12, registrar/desregistrar a câmera virtual com UAC sob demanda, extração dos nativos embutidos. |
 | `TayCam.Tests` | Testes de protocolo (framing, JSONs de `protocol/examples/`, mDNS, plist usbmuxd, perfis) + layout compartilhado/NV12. |
 | `virtual-camera/` | Filtro DirectShow C++ próprio (`TayCamVirtualCamera.dll`, CMake/MSVC, runtime estático). Veja [virtual-camera/README.md](virtual-camera/README.md). |
@@ -60,7 +60,7 @@ clica em **Registrar Câmera Virtual** e confirma o UAC.
 - **Registrar Câmera Virtual**: relança o próprio `.exe` elevado
   (`--register-virtual-camera`), copia a DLL embutida para
   `%ProgramData%\TayCam\VirtualCamera\` e chama `DllRegisterServer`
-  (COM `InprocServer32` + categoria de captura DirectShow, nome "TayCam",
+  (COM `InprocServer32` + categoria de captura DirectShow, nome "TCam",
   CLSID `{A122330F-26AD-472E-AA99-F0A54699F7D5}`). UAC recusado é
   mensagem clara, sem alterar nada.
 - **Status real na UI**: *Registrada* / *Não registrada* / *Requer reparo*,
@@ -72,7 +72,7 @@ clica em **Registrar Câmera Virtual** e confirma o UAC.
   heartbeat; layout em
   [virtual-camera/shared/TayCamSharedFrame.h](virtual-camera/shared/TayCamSharedFrame.h)).
   Sem sinal, os aplicativos veem o quadro de espera
-  "TAYCAM / AGUARDANDO IPHONE" gerado pelo filtro.
+  "TCAM / AGUARDANDO IPHONE" gerado pelo filtro.
 - **Desregistrar e Limpar Tudo**: elevado, chama `DllUnregisterServer`,
   remove as chaves do CLSID/categoria e apaga
   `%ProgramData%\TayCam\VirtualCamera\`.
@@ -117,7 +117,7 @@ dotnet run --project windows-app/TayCam.Tests
 
 ## Uso
 
-1. Abra o TayCam no iPhone e anote o código de 6 dígitos (ou o QR).
+1. Abra o TCam no iPhone e anote o código de 6 dígitos (ou o QR).
 2. **Wi-Fi**: clique em *Procurar* (mDNS `_taycam._tcp`), ou digite o IP,
    ou cole o conteúdo do QR e clique em *Aplicar*. 4K30 estável pede rede
    5 GHz perto do roteador; o aviso de congestionamento oferece reduzir o
@@ -131,7 +131,7 @@ dotnet run --project windows-app/TayCam.Tests
    (lente, resolução/FPS reais do aparelho, codec, bitrate, zoom, foco,
    exposição/ISO, balanço de branco, estabilização, torch, rotação,
    espelhamento, HDR, microfone) sincronizam nos dois sentidos.
-5. **Saída**: registre a câmera virtual e escolha "TayCam" no aplicativo
+5. **Saída**: registre a câmera virtual e escolha "TCam" no aplicativo
    de destino, ou abra o **Modo Zero-Admin** e capture a janela limpa.
    Passo a passo por aplicativo em
    [../docs/usar-windows.md](../docs/usar-windows.md).

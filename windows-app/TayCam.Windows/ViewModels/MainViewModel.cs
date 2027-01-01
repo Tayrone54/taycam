@@ -119,7 +119,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _telemetryTimer.Tick += (_, _) => UpdateTelemetry();
         _telemetryTimer.Start();
 
-        _log.Info("TayCam Windows iniciado.");
+        _log.Info("TCam Windows iniciado.");
         _ = CheckAppleServiceAsync();
     }
 
@@ -769,7 +769,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private async Task DiscoverAsync()
     {
-        StatusMessage = "Procurando iPhones com TayCam na rede local…";
+        StatusMessage = "Procurando iPhones com TCam na rede local…";
         try
         {
             var devices = await MdnsDiscovery.DiscoverAsync(TimeSpan.FromSeconds(3));
@@ -783,7 +783,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             }
             else
             {
-                StatusMessage = "Nenhum TayCam encontrado via mDNS. Confira o Wi-Fi, a permissão de rede local " +
+                StatusMessage = "Nenhum TCam encontrado via mDNS. Confira o Wi-Fi, a permissão de rede local " +
                                 "no iPhone, ou use IP manual / QR Code.";
             }
         }

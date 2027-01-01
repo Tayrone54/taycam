@@ -83,7 +83,7 @@ public sealed class TayCamSession : IAsyncDisposable
         {
             await DisposeAsync();
             throw new TimeoutException(
-                "O iPhone não respondeu ao handshake. Confira se o TayCam está aberto, " +
+                "O iPhone não respondeu ao handshake. Confira se o TCam está aberto, " +
                 "o código de pareamento e se os dois estão na mesma rede (Wi-Fi) ou o cabo (USB).");
         }
     }
@@ -333,7 +333,7 @@ public sealed class TayCamRemoteException(ErrorMessage error)
     {
         "invalid_pairing_code" => "Código de pareamento incorreto. Confira os 6 dígitos na tela do iPhone.",
         "busy" => "Outro computador já está conectado a este iPhone. Desconecte lá primeiro.",
-        "handshake_required" => "O iPhone recusou a conexão (handshake). Feche e abra o TayCam no iPhone e tente de novo.",
+        "handshake_required" => "O iPhone recusou a conexão (handshake). Feche e abra o TCam no iPhone e tente de novo.",
         "camera_unavailable" => "A câmera do iPhone está indisponível no momento.",
         _ => error.Message,
     };

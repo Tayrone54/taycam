@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Gera o TayCam-v0.1.1.exe portátil único (Windows x64, self-contained).
+    Gera o TCam-v0.1.2.exe portátil único (Windows x64, self-contained).
 
 .DESCRIPTION
     Etapas: verifica .NET 8 SDK + CMake + MSVC (vswhere); baixa o FFmpeg 7.1
@@ -39,7 +39,7 @@ $ErrorActionPreference = "Stop"
 # PowerShell 5.1 no Windows antigo pode negociar TLS velho com o GitHub.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Version = "0.1.1"
+$Version = "0.1.2"
 $WindowsAppDir = $PSScriptRoot
 $RepoRoot = Split-Path -Parent $WindowsAppDir
 $BuildDir = Join-Path $WindowsAppDir "build"
@@ -272,7 +272,7 @@ $manifest | ConvertTo-Json -Depth 5 |
 Write-Host "    Staging: $StagingDir ($($manifestFiles.Count) arquivos no manifesto)"
 
 # ---------------------------------------------------------------- publish
-Write-Step "Publicando TayCam single-file self-contained win-x64"
+Write-Step "Publicando TCam single-file self-contained win-x64"
 if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
 Invoke-Checked "Publish do TayCam.Windows" "dotnet" @(
     "publish", (Join-Path $WindowsAppDir "TayCam.Windows"),
@@ -288,15 +288,15 @@ if (-not (Test-Path $publishedExe)) {
     throw "TayCam.exe não encontrado após o publish em $PublishDir."
 }
 
-$finalExe = Join-Path $OutputDir "TayCam-v$Version.exe"
+$finalExe = Join-Path $OutputDir "TCam-v$Version.exe"
 Copy-Item $publishedExe $finalExe -Force
 $finalHash = Get-Sha256 $finalExe
-"$finalHash  TayCam-v$Version.exe" |
+"$finalHash  TCam-v$Version.exe" |
     Set-Content -Path "$finalExe.sha256" -Encoding ASCII
 # Compatibilidade: o workflow do GitHub ainda espera o nome v0.1.0 (a
 # instalação do app não tem permissão Workflows para atualizá-lo). Copia
 # o mesmo binário com o nome antigo para a run não quebrar; o arquivo
-# entregue ao usuário é o TayCam-v$Version.exe.
+# entregue ao usuário é o TCam-v$Version.exe.
 $legacyExe = Join-Path $OutputDir "TayCam-v0.1.0.exe"
 Copy-Item $publishedExe $legacyExe -Force
 "$finalHash  TayCam-v0.1.0.exe" |
@@ -311,5 +311,5 @@ Write-Host "    Checksum   : $finalExe.sha256"
 Write-Host "    FFmpeg     : $FfmpegVersion (LGPL shared, BtbN $FfmpegReleaseTag)"
 Write-Host "    DLL câmera : TayCamVirtualCamera.dll embutida ($((Get-Item $stagingVirtualCameraDll).Length) bytes)"
 Write-Host ""
-Write-Host "Pronto. Rode o TayCam-v$Version.exe, conecte ao iPhone e clique em"
+Write-Host "Pronto. Rode o TCam-v$Version.exe, conecte ao iPhone e clique em"
 Write-Host "'Registrar Câmera Virtual' (UAC uma vez) ou use o Modo Zero-Admin."

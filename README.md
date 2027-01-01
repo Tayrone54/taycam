@@ -1,4 +1,4 @@
-# TayCam v0.1.0 — Etapas 1 a 4 (protocolo + iOS + IPA + Windows + câmera virtual)
+# TCam v0.1.0 — Etapas 1 a 4 (protocolo + iOS + IPA + Windows + câmera virtual)
 
 Solução própria, gratuita, open-source (MIT), 100% local, sem marca d'água,
 assinatura ou telemetria, para transformar um iPhone em webcam profissional
@@ -10,7 +10,7 @@ aparelho e o formato expuserem).
 guia de instalação gratuita no iPhone), a Etapa 3 (programa Windows:
 conexão Wi-Fi/USB, preview com decodificação por hardware, controles
 sincronizados, perfis, bandeja e janela de captura limpa) e a Etapa 4
-(câmera virtual DirectShow "TayCam" com registro sob demanda/UAC + Modo
+(câmera virtual DirectShow "TCam" com registro sob demanda/UAC + Modo
 Zero-Admin, e o `.exe` portátil único com FFmpeg embutido gerado pelo
 `build-portable.ps1` / workflow `build-windows-exe.yml`).** Os workflows
 só rodam depois que este monorepo for publicado num repositório GitHub
@@ -77,14 +77,14 @@ taycam-v0.1.0/
     ├── TayCam.Tests/                  (testes de protocolo + layout compartilhado)
     ├── virtual-camera/                (Etapa 4: filtro DirectShow C++ próprio,
     │                                   shared/TayCamSharedFrame.h, CMakeLists.txt)
-    └── build-portable.ps1             (Etapa 4: gera o TayCam-v0.1.0.exe único)
+    └── build-portable.ps1             (Etapa 4: gera o TCam-v0.1.2.exe único)
 ```
 
 ## Decisões fechadas nesta etapa
 
 | Tema | Decisão |
 |---|---|
-| Nome / bundle id | TayCam / `com.tayrone.taycam` |
+| Nome / bundle id | TCam / `com.tayrone.taycam` |
 | Transporte | Um único stream TCP multiplexado. Wi-Fi: Windows conecta em `IP-do-iPhone:27016`. USB (Etapa 3): Windows fala com o usbmuxd em `127.0.0.1:27015`, pede Connect à porta 27016 do aparelho e, depois disso, o stream é idêntico. |
 | Descoberta | Bonjour/mDNS `_taycam._tcp` (TXT `version`, `device`), IP manual e QR Code `taycam://connect?host=&port=27016&code=`. |
 | Pareamento | Código de 6 dígitos exibido no iPhone/QR; o Windows o envia no `HELLO_WINDOWS`. Um cliente por vez. |
@@ -125,8 +125,8 @@ taycam-v0.1.0/
 2. Na aba **Actions**, rode **Build iOS IPA** (ou faça push para `main`
    mexendo em `ios-app/`). O job `macos-latest` instala o XcodeGen, gera o
    projeto a partir de `ios-app/project.yml`, compila Release `iphoneos`
-   arm64 sem assinatura e publica o artifact `TayCam-ipa-v0.1.0`
-   (ZIP com `TayCam-v0.1.0-unsigned.ipa` + `.sha256`, retenção de 14 dias).
+   arm64 sem assinatura e publica o artifact `TCam-ipa-v0.1.5`
+   (ZIP com `TCam-v0.1.5-unsigned.ipa` + `.sha256`, retenção de 14 dias).
    Em caso de falha, o artifact `xcodebuild-log` traz o log completo.
 3. Instale no iPhone seguindo [docs/instalar-iphone.md](docs/instalar-iphone.md)
    (Modo Desenvolvedor, Sideloadly/AltStore/SideStore, confiar no
@@ -136,7 +136,7 @@ taycam-v0.1.0/
 
 1. Instalar o .ipa (docs/instalar-iphone.md), ativar Modo Desenvolvedor e confiar
    no certificado.
-2. Abrir o TayCam, conceder câmera/microfone/rede local.
+2. Abrir o TCam, conceder câmera/microfone/rede local.
 3. Conferir preview, lentes e resoluções/FPS listados (devem bater com o
    modelo do iPhone; 4K/60 só se o hardware expuser).
 4. Conferir IP local, código de pareamento e QR Code na tela.
@@ -147,8 +147,8 @@ taycam-v0.1.0/
    [windows-app/README.md](windows-app/README.md), conectar por Wi-Fi
    (mDNS/IP/QR) ou USB e conferir preview, telemetria e sincronização
    bidirecional de todos os controles.
-8. Câmera virtual (Etapa 4): rodar o `TayCam-v0.1.0.exe` portátil,
-   registrar a câmera (UAC), escolher "TayCam" no Discord/OBS e conferir
+8. Câmera virtual (Etapa 4): rodar o `TCam-v0.1.2.exe` portátil,
+   registrar a câmera (UAC), escolher "TCam" no Discord/OBS e conferir
    imagem, quadro de espera ao desconectar, Modo Zero-Admin e
    desregistrar/limpar — passo a passo em
    [docs/usar-windows.md](docs/usar-windows.md).
@@ -167,7 +167,7 @@ taycam-v0.1.0/
   compilada e testada neste Linux com um stub de `windows.h`; a DLL
   DirectShow completa (COM/registro) só compila com MSVC — a prova é o
   workflow `build-windows-exe.yml` no `windows-latest` e, depois, o uso
-  real no PC (registrar, escolher "TayCam" no Discord/OBS etc.).
+  real no PC (registrar, escolher "TCam" no Discord/OBS etc.).
 - Detalhes em [windows-app/README.md](windows-app/README.md),
   [windows-app/virtual-camera/README.md](windows-app/virtual-camera/README.md)
   e [docs/usar-windows.md](docs/usar-windows.md).
@@ -177,11 +177,11 @@ taycam-v0.1.0/
 1. No GitHub: aba **Actions** → **Build Windows EXE** (ou push para `main`
    mexendo em `windows-app/`). O job `windows-latest` roda
    `windows-app/build-portable.ps1` e publica o artifact
-   `TayCam-windows-v0.1.0` (`TayCam-v0.1.0.exe` + `.sha256`, retenção de
+   `TCam-windows-v0.1.2` (`TCam-v0.1.2.exe` + `.sha256`, retenção de
    14 dias); em falha, o artifact `build-windows-log` traz o log.
 2. Ou no próprio PC (Windows + .NET 8 SDK + CMake + Visual Studio/Build
    Tools com C++): `powershell -ExecutionPolicy Bypass -File windows-app\build-portable.ps1`
-   gera `dist/TayCam-v0.1.0.exe`. O script baixa o FFmpeg 7.1 LGPL
+   gera `dist/TCam-v0.1.2.exe`. O script baixa o FFmpeg 7.1 LGPL
    pinado do BtbN validando o SHA-256 da release, compila a DLL da câmera
    virtual, roda os testes e embute tudo no executável único.
 3. Uso (registrar a câmera, zero-admin, problemas comuns):

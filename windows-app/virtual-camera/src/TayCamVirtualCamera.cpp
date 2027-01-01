@@ -255,7 +255,7 @@ struct FilterState {
     FILTER_STATE filterState = State_Stopped;
     IFilterGraph* graph = nullptr;      // sem AddRef (o grafo é dono do filtro)
     IReferenceClock* clock = nullptr;   // com AddRef
-    WCHAR filterName[128] = L"TayCam";
+    WCHAR filterName[128] = L"TCam";
 
     // Conexão do pin de saída (ponteiros com AddRef enquanto conectado).
     IPin* connectedPin = nullptr;
@@ -1456,7 +1456,7 @@ HRESULT RegisterComServer(const wchar_t* modulePath) {
                                      KEY_WRITE, nullptr, &key, nullptr);
     if (status != ERROR_SUCCESS)
         return HRESULT_FROM_WIN32(status);
-    HRESULT hr = WriteRegistryString(key, nullptr, L"TayCam Virtual Camera");
+    HRESULT hr = WriteRegistryString(key, nullptr, L"TCam Virtual Camera");
     HKEY inprocKey = nullptr;
     if (SUCCEEDED(hr)) {
         status = RegCreateKeyExW(key, L"InprocServer32", 0, nullptr,

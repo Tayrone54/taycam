@@ -66,7 +66,7 @@ inline constexpr wchar_t kFrameReadyEventName[] = L"Local\\TayCam.FrameReady.v1"
 // categoria CLSID_VideoInputDeviceCategory). Não reutilizar para outra coisa.
 inline constexpr wchar_t kFilterClsidString[] =
     L"{A122330F-26AD-472E-AA99-F0A54699F7D5}";
-inline constexpr wchar_t kFilterFriendlyName[] = L"TayCam";
+inline constexpr wchar_t kFilterFriendlyName[] = L"TCam";
 
 inline constexpr uint32_t kMagic = 0x46534354u;  // 'TCSF' little-endian
 inline constexpr uint32_t kVersion = 1;

@@ -1,4 +1,4 @@
-# Instalar o TayCam no iPhone a partir do Windows (grátis, sem Mac)
+# Instalar o TCam no iPhone a partir do Windows (grátis, sem Mac)
 
 Guia objetivo para compilar o `.ipa` no GitHub Actions e instalar no iPhone
 com Apple ID gratuito, sem conta paga de desenvolvedor e sem Mac.
@@ -22,7 +22,7 @@ Pré-requisito: conta gratuita no GitHub.
 
 1. Crie um repositório novo e vazio no GitHub (ex.: `taycam`), sem README
    inicial, para não gerar conflito no primeiro push.
-2. No Windows, extraia o ZIP do TayCam e entre na pasta `taycam-v0.1.0`.
+2. No Windows, extraia o ZIP do TCam e entre na pasta `taycam-v0.1.0`.
    **O conteúdo de dentro dessa pasta é a raiz do repositório** — ou seja,
    `.github/`, `ios-app/`, `protocol/`, `docs/` e `README.md` ficam na raiz
    do repo, e não dentro de uma pasta `taycam-v0.1.0/` no GitHub. Se o
@@ -33,7 +33,7 @@ Pré-requisito: conta gratuita no GitHub.
    ```powershell
    git init -b main
    git add .
-   git commit -m "TayCam v0.1.0 - etapas 1 e 2"
+   git commit -m "TCam v0.1.0 - etapas 1 e 2"
    git remote add origin https://github.com/<seu-usuario>/taycam.git
    git push -u origin main
    ```
@@ -48,14 +48,14 @@ Pré-requisito: conta gratuita no GitHub.
    algo em `ios-app/` muda. Para rodar na mão: **Actions → Build iOS IPA →
    Run workflow → Run workflow**.
 6. Espere o job terminar verde. Abra a execução concluída e baixe o
-   artifact **TayCam-ipa-v0.1.0** na seção **Artifacts**, no fim da página.
+   artifact **TCam-ipa-v0.1.5** na seção **Artifacts**, no fim da página.
 7. O artifact baixa como um **ZIP**. Extraia: dentro vêm
-   `TayCam-v0.1.0-unsigned.ipa` e `TayCam-v0.1.0-unsigned.ipa.sha256`.
+   `TCam-v0.1.5-unsigned.ipa` e `TCam-v0.1.5-unsigned.ipa.sha256`.
 8. (Opcional, recomendado) Confira a integridade no PowerShell, na pasta
    extraída, e compare com o conteúdo do arquivo `.sha256`:
 
    ```powershell
-   Get-FileHash .\TayCam-v0.1.0-unsigned.ipa -Algorithm SHA256
+   Get-FileHash .\TCam-v0.1.5-unsigned.ipa -Algorithm SHA256
    ```
 
 Se o workflow falhar (vermelho), baixe o artifact **xcodebuild-log** da
@@ -68,7 +68,7 @@ execução: é o log completo da compilação, necessário para diagnosticar.
 2. Drivers/serviço da Apple no Windows: instale o app oficial
    **Dispositivos Apple (Apple Devices)** da Microsoft Store **ou** o
    **iTunes**. É isso que instala o serviço que enxerga o iPhone por USB
-   (e que a Etapa 3 vai usar para o modo USB do TayCam). Para o AltStore,
+   (e que a Etapa 3 vai usar para o modo USB do TCam). Para o AltStore,
    siga a instrução do site oficial: iTunes e iCloud nas versões de
    desktop da Apple (não as da Microsoft Store).
 3. Apple ID gratuito (o seu de sempre serve; não precisa pagar o programa
@@ -98,13 +98,13 @@ Sem isso, app sideload não abre.
 1. Baixe e instale o Sideloadly de `sideloadly.io` e abra o programa.
 2. Conecte o iPhone por USB e desbloqueie a tela. O aparelho deve
    aparecer no campo de dispositivo do Sideloadly.
-3. Arraste `TayCam-v0.1.0-unsigned.ipa` para a janela do Sideloadly (ou
+3. Arraste `TCam-v0.1.5-unsigned.ipa` para a janela do Sideloadly (ou
    clique no ícone de IPA e selecione o arquivo).
 4. Digite seu Apple ID no campo indicado e clique em **Start**. A senha
    é pedida num prompt do próprio Sideloadly/Apple, e o 2FA pode ser
    solicitado — digite só ali.
 5. Aguarde a instalação terminar (o Sideloadly assina e instala; pode
-   levar um minuto). O ícone do TayCam aparece na tela de início.
+   levar um minuto). O ícone do TCam aparece na tela de início.
 6. Confie no certificado (seção 5) e abra o app.
 7. Renovação: repita o processo antes de completar 7 dias. Renovar por
    cima **não apaga os dados** do app.
@@ -119,7 +119,7 @@ Sem isso, app sideload não abre.
    Apple ID quando pedido (2FA pode ser solicitado).
 4. O AltStore é instalado no iPhone. Confie no certificado (seção 5),
    abra o AltStore e entre com o mesmo Apple ID em **Settings**.
-5. Envie o `TayCam-v0.1.0-unsigned.ipa` para o iPhone (AirDrop não existe
+5. Envie o `TCam-v0.1.5-unsigned.ipa` para o iPhone (AirDrop não existe
    no Windows: use iCloud Drive, e-mail para você mesmo, ou o app
    Arquivos via cabo) e abra o arquivo com o AltStore, ou use o **+** na
    aba **My Apps** do AltStore para selecionar o IPA.
@@ -140,8 +140,8 @@ Sem isso, app sideload não abre.
 3. Ative a VPN local do SideStore quando ele pedir (perfil WireGuard
    local, só para o aparelho falar consigo mesmo; não é uma VPN de
    internet e não manda seu tráfego para fora).
-4. Instale o TayCam pelo SideStore: aba **My Apps → +**, selecione o
-   `TayCam-v0.1.0-unsigned.ipa` (transfira o arquivo para o iPhone como
+4. Instale o TCam pelo SideStore: aba **My Apps → +**, selecione o
+   `TCam-v0.1.5-unsigned.ipa` (transfira o arquivo para o iPhone como
    no caminho B) e confirme.
 5. Renovação: abra o SideStore com a VPN local ativa e toque em
    **Refresh** — sem PC e sem cabo. É a vantagem dele para não depender
@@ -158,7 +158,7 @@ confiável. Resolva assim:
 1. **Ajustes → Geral → VPN e Gerenciamento de Dispositivo**.
 2. Em **App de Desenvolvedor**, toque no seu Apple ID.
 3. Toque em **Confiar em "<seu Apple ID>"** e confirme **Confiar**.
-4. Abra o TayCam normalmente.
+4. Abra o TCam normalmente.
 
 ## 6. Limites da conta gratuita (vale para os três caminhos)
 
@@ -170,16 +170,16 @@ confiável. Resolva assim:
   limite de App IDs criados por semana. Se estourar, desative/remova um
   app sideload que você não usa e tente de novo.
 - As ferramentas podem acrescentar um sufixo ao bundle id ao assinar com
-  conta gratuita; isso é normal e não muda o funcionamento do TayCam.
+  conta gratuita; isso é normal e não muda o funcionamento do TCam.
 - Nada disso exige pagar o Apple Developer Program. Pagar só removeria o
-  prazo de 7 dias e os limites — não é necessário para o TayCam.
+  prazo de 7 dias e os limites — não é necessário para o TCam.
 
-## 7. Primeiro uso do TayCam
+## 7. Primeiro uso do TCam
 
-1. Abra o TayCam e conceda as permissões quando pedidas: **Câmera**
+1. Abra o TCam e conceda as permissões quando pedidas: **Câmera**
    (obrigatória), **Microfone** (só é usado se você ligar o áudio) e
    **Rede Local** (obrigatória para o Windows encontrar o iPhone no
-   Wi-Fi). Se negar alguma sem querer: **Ajustes → TayCam** e ligue as
+   Wi-Fi). Se negar alguma sem querer: **Ajustes → TCam** e ligue as
    chaves manualmente.
 2. Confira o preview e os controles: lente, resolução e FPS listados são
    os formatos reais do seu iPhone (4K/60 só aparece se o aparelho
@@ -198,7 +198,7 @@ confiável. Resolva assim:
 | Modo Desenvolvedor não aparece | Instale o app uma vez (ou conecte ao PC com Apple Devices/iTunes aberto), reinicie o iPhone e volte em **Ajustes → Privacidade e Segurança**. |
 | "Desenvolvedor não confiável" | Faça a seção 5 (confiar no certificado). |
 | App parou de abrir depois de ~1 semana | Assinatura gratuita expirou. Renove pelo mesmo caminho usado na instalação; dados são mantidos ao renovar por cima. |
-| Limite de apps/App IDs | Remova ou desative outro app sideload e tente de novo; o limite é da conta gratuita, não do TayCam. |
+| Limite de apps/App IDs | Remova ou desative outro app sideload e tente de novo; o limite é da conta gratuita, não do TCam. |
 | iPhone não é detectado no Windows | Troque o cabo (precisa ser de dados), desbloqueie o iPhone, toque em **Confiar**, e confirme que o Apple Devices ou o iTunes está instalado e enxerga o aparelho. Tente outra porta USB. |
-| Permissão de rede local negada | **Ajustes → TayCam → Rede Local** ligado; se a chave não existir, apague e reinstale o app para o iOS perguntar de novo. |
+| Permissão de rede local negada | **Ajustes → TCam → Rede Local** ligado; se a chave não existir, apague e reinstale o app para o iOS perguntar de novo. |
 | Sideloadly/AltStore pede senha de novo ou 2FA | Normal na primeira assinatura e em renovações espaçadas. Digite só no prompt da ferramenta; nunca compartilhe o código. |

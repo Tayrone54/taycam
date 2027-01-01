@@ -12,9 +12,19 @@ struct ContentView: View {
                     statusBar
                     ControlsView()
                 }
-                .navigationTitle("TayCam v\(TayCamConstants.appVersion)")
+                .navigationTitle("TCam v\(TayCamConstants.appVersion)")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        HStack(spacing: 8) {
+                            Image("Logo")
+                                .resizable()
+                                .frame(width: 28, height: 28)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            Text("TCam v\(TayCamConstants.appVersion)")
+                                .font(.headline)
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             viewModel.blackScreenEnabled = true
@@ -32,7 +42,7 @@ struct ContentView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active { viewModel.ensureRunning() }
         }
-        .alert("TayCam", isPresented: Binding(
+        .alert("TCam", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.errorMessage = nil } })) {
             Button("OK", role: .cancel) { viewModel.errorMessage = nil }

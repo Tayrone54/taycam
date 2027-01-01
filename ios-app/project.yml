@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.1.4"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "0.1.5"
+    CURRENT_PROJECT_VERSION: "10"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 
@@ -31,8 +31,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tayrone.taycam
         PRODUCT_NAME: TayCam
-        MARKETING_VERSION: "0.1.4"
-        CURRENT_PROJECT_VERSION: "9"
+        MARKETING_VERSION: "0.1.5"
+        CURRENT_PROJECT_VERSION: "10"
         INFOPLIST_FILE: TayCam/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
@@ -41,6 +41,24 @@ targets:
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    preBuildScripts:
+      - name: Gerar ícones da logo TCam
+        script: |
+          set -e
+          # A logo-fonte fica em assets/logo.png.b64 (base64 porque o
+          # conector de publicação só transporta texto); aqui ela vira
+          # os PNGs do AppIcon e da Logo usados na tela.
+          SRC="$SRCROOT/../assets/logo.png.b64"
+          ICONSET="$SRCROOT/TayCam/Assets.xcassets/AppIcon.appiconset"
+          LOGOSET="$SRCROOT/TayCam/Assets.xcassets/Logo.imageset"
+          mkdir -p "$ICONSET" "$LOGOSET"
+          base64 -D -i "$SRC" -o /tmp/tcam-logo.png
+          for px in 40 58 60 80 87 120 180 1024; do
+            sips -z $px $px /tmp/tcam-logo.png --out "$ICONSET/icon-$px.png" >/dev/null
+          done
+          cp "$ICONSET/icon-120.png" "$ICONSET/icon-120-40x40.png"
+          cp "$ICONSET/icon-120.png" "$ICONSET/icon-120-60x60.png"
+          sips -z 512 512 /tmp/tcam-logo.png --out "$LOGOSET/logo.png" >/dev/null
     scheme:
       gatherCoverageData: false
       testTargets: []

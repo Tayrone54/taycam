@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>pt-BR</string>
 	<key>CFBundleDisplayName</key>
-	<string>TayCam</string>
+	<string>TCam</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.4</string>
+	<string>0.1.5</string>
 	<key>CFBundleVersion</key>
-	<string>9</string>
+	<string>10</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
@@ -40,11 +40,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>O TayCam usa a câmera do iPhone para transmitir vídeo para o seu computador na rede local ou por cabo USB.</string>
+	<string>O TCam usa a câmera do iPhone para transmitir vídeo para o seu computador na rede local ou por cabo USB.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>O TayCam usa o microfone do iPhone apenas quando você liga a opção de áudio, para enviar sua voz junto com o vídeo.</string>
+	<string>O TCam usa o microfone do iPhone apenas quando você liga a opção de áudio, para enviar sua voz junto com o vídeo.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>O TayCam usa a rede local para o programa do Windows encontrar o iPhone e receber o vídeo. Nada sai da sua rede.</string>
+	<string>O TCam usa a rede local para o programa do Windows encontrar o iPhone e receber o vídeo. Nada sai da sua rede.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_taycam._tcp</string>

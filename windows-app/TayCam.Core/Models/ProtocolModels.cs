@@ -7,7 +7,7 @@ namespace TayCam.Core.Models;
 public static class TayCamConstants
 {
     public const int ProtocolVersion = 1;
-    public const string AppVersion = "0.1.1";
+    public const string AppVersion = "0.1.2";
     public const int IPhoneTcpPort = 27016;
     public const int UsbmuxdPort = 27015;
     public const string BonjourServiceType = "_taycam._tcp";

@@ -10,7 +10,10 @@
     <LangVersion>12</LangVersion>
     <RootNamespace>TayCam.Windows</RootNamespace>
     <AssemblyName>TayCam</AssemblyName>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
+    <Product>TCam</Product>
+    <Title>TCam</Title>
+    <ApplicationIcon>Assets\TCam.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!-- Permite compilar (não rodar) em Linux/macOS: dotnet build -p:EnableWindowsTargeting=true -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -36,6 +39,19 @@
     <PackageReference Include="FFmpeg.AutoGen" Version="7.1.1" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
   </ItemGroup>
+  <!-- Logo TCam: a fonte fica em assets/logo.png.b64 + logo.ico.b64
+       (base64 porque o conector de publicação só transporta texto);
+       o target abaixo gera Assets/logo.png e Assets/TCam.ico antes do
+       build, em qualquer máquina. -->
+  <ItemGroup>
+    <Resource Include="Assets\logo.png" />
+  </ItemGroup>
+  <Target Name="DecodeTCamLogo" BeforeTargets="BeforeBuild">
+    <Exec Condition="'$(OS)' == 'Windows_NT'"
+          Command="powershell -NoProfile -Command &quot;[IO.Directory]::CreateDirectory('$(MSBuildProjectDirectory)\Assets') | Out-Null; [IO.File]::WriteAllBytes('$(MSBuildProjectDirectory)\Assets\logo.png', [Convert]::FromBase64String([IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\assets\logo.png.b64'))); [IO.File]::WriteAllBytes('$(MSBuildProjectDirectory)\Assets\TCam.ico', [Convert]::FromBase64String([IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\assets\logo.ico.b64')))&quot;" />
+    <Exec Condition="'$(OS)' != 'Windows_NT'"
+          Command="python3 -c &quot;import base64,pathlib; d=pathlib.Path('$(MSBuildProjectDirectory)/Assets'); d.mkdir(exist_ok=True); (d/'logo.png').write_bytes(base64.b64decode(pathlib.Path('$(MSBuildProjectDirectory)/../../assets/logo.png.b64').read_text())); (d/'TCam.ico').write_bytes(base64.b64decode(pathlib.Path('$(MSBuildProjectDirectory)/../../assets/logo.ico.b64').read_text()))&quot;" />
+  </Target>
   <!-- Nativos embutidos (só quando o staging do build-portable.ps1 existe).
        LogicalName determinístico: é o nome que EmbeddedNatives procura. -->
   <ItemGroup Condition="Exists('$(TayCamNativeStagingDir)TayCamVirtualCamera.dll')">
