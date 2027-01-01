@@ -23,6 +23,7 @@
 #include <objbase.h>
 #include <dshow.h>
 #include <strmif.h>
+#include <dvdmedia.h>  // VIDEOINFOHEADER2 (FORMAT_VideoInfo2)
 #include <uuids.h>
 #include <ks.h>
 #include <ksmedia.h>
